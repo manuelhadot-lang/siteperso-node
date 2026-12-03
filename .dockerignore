@@ -22,6 +22,8 @@ public/st_peters_square_night_4k.exr
 docs/Simulateur-Source-Complet.pdf
 
 # Devoirs élèves / artefacts de correction — hors image (persistance via DATA_DIR sur Render)
+eleves.json
+doc/Veilleur_intelligent/Notes_TP1_TP2.xlsx
 upload-tp/
 _grade_work/
 quizzes.json.bak

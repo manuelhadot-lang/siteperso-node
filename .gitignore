@@ -18,6 +18,8 @@ Thumbs.db
 .vscode/
 
 # Données runtime (pas le code source)
+/eleves.json
+/doc/Veilleur_intelligent/Notes_TP1_TP2.xlsx
 visits.json
 simulator-visits.json
 

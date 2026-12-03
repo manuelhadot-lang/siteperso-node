@@ -50,16 +50,15 @@ function clientIp(req) {
 function consumeRateLimit(req, bucket, max, windowMs, keyExtra) {
     const now = Date.now();
     const key = `${bucket}|${keyExtra || clientIp(req)}`;
-    const fresh = (rateBuckets.get(key) || []).filter((t) => now - t < windowMs);
+    const fresh = (rateBuckets.get(key)?.hits || []).filter((t) => now - t < windowMs);
     if (fresh.length >= max) {
-        rateBuckets.set(key, fresh);
         return false;
     }
     fresh.push(now);
-    rateBuckets.set(key, fresh);
+    rateBuckets.set(key, { hits: fresh, expires: now + windowMs });
     if (rateBuckets.size > 4000) {
-        for (const [k, arr] of rateBuckets) {
-            if (!arr.length || now - arr[arr.length - 1] > windowMs) rateBuckets.delete(k);
+        for (const [k, entry] of rateBuckets) {
+            if (entry.expires <= now) rateBuckets.delete(k);
         }
     }
     return true;
@@ -319,6 +318,9 @@ app.get('/acces-site', (req, res) => {
 
 app.post('/acces-site', (req, res) => {
     if (!siteAccessPasswordConfigured()) return res.redirect('/');
+    if (!consumeRateLimit(req, "site-login", 20, 5 * 60 * 1000)) {
+        return res.status(429).send("Trop de tentatives. Réessayez dans quelques minutes.");
+    }
     const rawNext = req.body && typeof req.body.next === 'string' ? req.body.next : '/';
     const nextTarget = isSafeSiteRedirectTarget(rawNext) ? rawNext : '/';
     const sent = req.body && typeof req.body.password === 'string' ? req.body.password : '';
@@ -501,7 +503,7 @@ const dirUploads = USE_PERSISTENT_DATA
     ? path.join(DATA_DIR, "upload-tp")
     : path.join(REPO_ROOT, "upload-tp");
 const dirDocs = path.join(REPO_ROOT, "doc");
-const mesSousDossiersDocs = ["Digicode", "Robo_Cytron", "RobotTriPostal", "StationMeteoConnectee", "UltraSon", "Veilleur_intelligent", "documents", "3D"];
+const mesSousDossiersDocs = ["Digicode", "Robo_Cytron", "RobotTriPostal", "StationMeteoConnectee", "UltraSon", "Veilleur_intelligent", "documents", "docOfficiel", "3D"];
 const dirQuizAssets = USE_PERSISTENT_DATA
     ? path.join(DATA_DIR, "quiz-assets")
     : path.join(REPO_ROOT, "public", "quiz-assets");
@@ -982,9 +984,7 @@ const storage = multer.diskStorage({
     filename: (req, file, cb) => {
         const ext = uploadExtension(file.originalname);
         if (!ext) return cb(new Error("Type de fichier refusé."));
-        const nom = safeUploadToken(String(req.body?.nom || "SANSNOM").toUpperCase(), "SANSNOM");
-        const prenom = safeUploadToken(req.body?.prenom, "SANSPRENOM");
-        cb(null, `${nom}_${prenom}_${new Date().toISOString().slice(0, 10)}${ext}`);
+        cb(null, `.depot-${crypto.randomUUID()}${ext}`);
     }
 });
 const upload = multer({
@@ -993,6 +993,9 @@ const upload = multer({
 });
 
 function receiveTpUpload(req, res, next) {
+    if (!consumeRateLimit(req, "upload-ip", 30, 60 * 60 * 1000)) {
+        return res.status(429).send("Trop de dépôts depuis cette connexion. Réessayez plus tard.");
+    }
     upload.single("tp_file")(req, res, (err) => {
         if (!err) return next();
         const msg = err.code === "LIMIT_FILE_SIZE"
@@ -2483,11 +2486,16 @@ app.get('/docs', (req, res) => res.sendFile(path.join(__dirname, 'public', 'docs
 app.get('/contact.html', (req, res) => res.sendFile(path.join(__dirname, 'public', 'contact.html')));
 
 // Téléchargement sécurisé
+function isPublicCourseDocument(filename) {
+    return !filename.startsWith('.') && !/^Notes_TP1_TP2\.xlsx$/i.test(filename);
+}
+
 app.get('/get-doc/:sousDossier/:nomFichier', (req, res) => {
     const { sousDossier, nomFichier } = req.params;
     
     // SÉCURITÉ : Empêcher de remonter dans l'arborescence (Path Traversal)
-    if (sousDossier.includes('..') || nomFichier.includes('..') || nomFichier.includes('/') || nomFichier.includes('\\')) {
+    if (!mesSousDossiersDocs.includes(sousDossier) || nomFichier.includes('..')
+        || /[/\\\0]/.test(nomFichier) || !isPublicCourseDocument(nomFichier)) {
         return res.status(403).send("Accès interdit.");
     }
 
@@ -2529,10 +2537,6 @@ app.post('/upload-tp', receiveTpUpload, (req, res) => {
         }
     };
 
-    if (!consumeRateLimit(req, "upload-ip", 30, 60 * 60 * 1000)) {
-        unlinkUpload();
-        return res.send("<script>alert('Trop de dépôts depuis cette connexion. Réessayez plus tard.'); window.history.back();</script>");
-    }
     if (!eleve) {
         unlinkUpload();
         return res.send(
@@ -2578,7 +2582,7 @@ app.post('/upload-tp', receiveTpUpload, (req, res) => {
         }
     }
 
-    const dir = resolveUploadProjectDir(req.body?.projet) || path.dirname(req.file.path);
+    const dir = path.dirname(req.file.path);
     const ext = uploadExtension(req.file.originalname) || uploadExtension(req.file.filename);
     if (!ext) {
         unlinkUpload();
@@ -2709,7 +2713,7 @@ app.get('/espace-correction', authentificationProf, (req, res) => {
         const chemin = path.join(dirDocs, sd);
         const fichiers = fs.existsSync(chemin)
             ? fs.readdirSync(chemin).filter((f) => {
-                if (!f || f.startsWith('.')) return false;
+                if (!f || !isPublicCourseDocument(f)) return false;
                 try { return fs.statSync(path.join(chemin, f)).isFile(); } catch { return false; }
             })
             : [];
@@ -2764,11 +2768,11 @@ app.get('/espace-correction', authentificationProf, (req, res) => {
             let notesStr = Object.entries(e.notes).length > 0 
                 ? Object.entries(e.notes).map(([q, n]) => `
                     <span style="display:inline-block; background:#444; padding:2px 5px; border-radius:4px; margin-right:5px; margin-bottom:2px;">
-                        ${escapeHtml(q)}: <b>${n}/20</b>
+                        ${escapeHtml(q)}: <b>${escapeHtml(String(n ?? ""))}/20</b>
                         <form action="/admin/supprimer-note" method="POST" style="display:inline;">
                             <input type="hidden" name="classe" value="${classe}">
                             <input type="hidden" name="code" value="${e.code}">
-                            <input type="hidden" name="quiz" value="${q}">
+                            <input type="hidden" name="quiz" value="${escapeHtmlAttr(q)}">
                             <button type="submit" style="background:none; border:none; color:#ef4444; cursor:pointer; font-weight:bold; margin-left:5px; font-size:0.8rem;" title="Supprimer cette note">×</button>
                         </form>
                     </span>`).join(' ')
@@ -3627,7 +3631,15 @@ app.get('/api/get-quiz/:id', (req, res) => {
     if (q.published !== true && !isProfAuthorized(req)) {
         return res.status(403).json({ error: "Ce quiz n’est pas proposé aux élèves pour le moment." });
     }
-    res.json(q);
+    res.set('Cache-Control', 'no-store');
+    res.json({
+        ...quizListItem(q),
+        questions: (Array.isArray(q.questions) ? q.questions : []).map(question => ({
+            text: question?.text,
+            image: question?.image,
+            answers: Array.isArray(question?.answers) ? question.answers.map(String) : [],
+        })),
+    });
 });
 
 // 5. API pour supprimer un quiz
@@ -3991,24 +4003,42 @@ app.post('/admin/supprimer-note', authentificationProf, (req, res) => {
 
 // Route API pour que le Quiz envoie la note
 app.post('/api/save-note', (req, res) => {
-    const { codeEleve, quizNom, note } = req.body;
-    let trouve = false;
-
-    for (let classe in baseEleves) {
-        let eleve = baseEleves[classe].find(e => e.code === codeEleve);
-        if (eleve) {
-            eleve.notes[quizNom] = note;
-            trouve = true;
-            break;
+    if (!consumeRateLimit(req, "quiz-submit", 90, 60 * 1000)) {
+        return res.status(429).json({ error: "Trop de tentatives." });
+    }
+    const { codeEleve, quizId, choices } = req.body || {};
+    const identity = typeof codeEleve === "string" && findEleveByCode(codeEleve);
+    if (!identity) return res.status(403).json({ error: "Code élève invalide." });
+    const quiz = typeof quizId === "string" && Object.hasOwn(quizzes, quizId) && quizzes[quizId];
+    if (!quiz || quiz.published !== true) {
+        return res.status(403).json({ error: "Ce quiz n’est pas proposé." });
+    }
+    const { title, questions } = quiz;
+    if (typeof title !== "string" || !title.trim() || !Array.isArray(questions) || !questions.length
+        || !Array.isArray(choices) || choices.length !== questions.length) {
+        return res.status(400).json({ error: "Quiz ou réponses incomplets." });
+    }
+    let score = 0;
+    for (const [i, question] of questions.entries()) {
+        const choice = choices[i];
+        const correct = /^\d+$/.test(String(question?.correct)) ? Number(question.correct) : -1;
+        if (!Array.isArray(question?.answers) || correct < 0 || correct >= question.answers.length
+            || !Number.isInteger(choice) || choice < 0 || choice >= question.answers.length) {
+            return res.status(400).json({ error: "Réponse ou question invalide." });
         }
+        if (choice === correct) score++;
     }
-
-    if (trouve) {
+    const eleve = baseEleves[identity.classe].find(e => e.code === identity.code);
+    const previous = eleve.notes;
+    const note = Math.round(score * 20 / questions.length);
+    eleve.notes = { ...previous, [title]: note };
+    try {
         writeJsonAtomic("eleves.json", baseEleves);
-        res.json({ success: true });
-    } else {
-        res.status(404).json({ error: "Code élève inconnu" });
+    } catch (error) {
+        eleve.notes = previous;
+        throw error;
     }
+    res.json({ success: true, note });
 });
 
 let activePort = PORT;
