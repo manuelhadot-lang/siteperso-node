@@ -267,7 +267,16 @@
                     binomeHint.textContent = "Indiquez le nom et le prénom du binôme.";
                     return;
                 }
-                const q = new URLSearchParams({ nom, prenom });
+                if (!String(codeInput.value || "").trim()) {
+                    binomeHint.style.color = "#f59e0b";
+                    binomeHint.textContent = "Indiquez d'abord votre code élève.";
+                    return;
+                }
+                const q = new URLSearchParams({
+                    nom,
+                    prenom,
+                    code: String(codeInput.value || "").trim()
+                });
                 fetch("/api/check-student-name?" + q.toString())
                     .then((r) => r.json())
                     .then((data) => {

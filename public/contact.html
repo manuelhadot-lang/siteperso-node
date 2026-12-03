@@ -128,7 +128,18 @@
 
     <script>
         const isProf = new URLSearchParams(window.location.search).get('prof') === '1';
-        if(isProf) document.getElementById('pseudo-input').value = "PROF";
+        let profAuthorization = "";
+        if (isProf) {
+            const user = window.prompt("Identifiant professeur");
+            const pass = user ? window.prompt("Mot de passe professeur") : "";
+            if (user && pass) {
+                const bytes = new TextEncoder().encode(user + ":" + pass);
+                let bin = "";
+                for (const b of bytes) bin += String.fromCharCode(b);
+                profAuthorization = "Basic " + btoa(bin);
+            }
+            document.getElementById('pseudo-input').value = "PROF";
+        }
 
         async function loadMessages() {
             try {
@@ -160,14 +171,26 @@
             container.scrollTop = container.scrollHeight;
         });
 
-        function sendMsg() {
+        async function sendMsg() {
             const author = document.getElementById('pseudo-input').value.trim();
             const text = document.getElementById('msg-input').value.trim();
             if(!author || !text) return alert("Indiquez votre prénom et un message !");
-            
-            // Envoi via Socket.io au lieu de fetch
-            socket.emit('chat message', { author, text, isProf });
-            document.getElementById('msg-input').value = "";
+            const headers = { "Content-Type": "application/json" };
+            if (profAuthorization) headers.Authorization = profAuthorization;
+            try {
+                const res = await fetch("/api/chat", {
+                    method: "POST",
+                    headers,
+                    body: JSON.stringify({ author, text })
+                });
+                if (!res.ok) {
+                    alert(res.status === 429 ? "Trop de messages. Réessayez dans une minute." : "Message non envoyé.");
+                    return;
+                }
+                document.getElementById('msg-input').value = "";
+            } catch (e) {
+                alert("Message non envoyé.");
+            }
         }
 
         async function sendEmail() {

@@ -40,6 +40,31 @@ if (process.env.NODE_ENV === "production") {
 app.use(express.urlencoded({ extended: true }));
 app.use(express.json({ limit: "2mb" }));
 
+const rateBuckets = new Map();
+
+function clientIp(req) {
+    return req.ip || req.socket?.remoteAddress || "local";
+}
+
+/** Au plus `max` événements par fenêtre, par adresse et par usage. */
+function consumeRateLimit(req, bucket, max, windowMs, keyExtra) {
+    const now = Date.now();
+    const key = `${bucket}|${keyExtra || clientIp(req)}`;
+    const fresh = (rateBuckets.get(key) || []).filter((t) => now - t < windowMs);
+    if (fresh.length >= max) {
+        rateBuckets.set(key, fresh);
+        return false;
+    }
+    fresh.push(now);
+    rateBuckets.set(key, fresh);
+    if (rateBuckets.size > 4000) {
+        for (const [k, arr] of rateBuckets) {
+            if (!arr.length || now - arr[arr.length - 1] > windowMs) rateBuckets.delete(k);
+        }
+    }
+    return true;
+}
+
 /** Mot de passe « vitrine » : si SITE_ACCESS_PASSWORD est défini (ex. sur Render), tout le site exige une session cookie. */
 const SITE_ACCESS_COOKIE = 'site_unlock';
 const SITE_ACCESS_DEFAULT_MAX_AGE_SEC = 60 * 60 * 24 * 7; // 7 jours si SITE_ACCESS_MAX_AGE_SEC non défini
@@ -366,7 +391,15 @@ app.get('/site-access-unload.js', (req, res) => {
 });
 
 app.use((req, res, next) => {
-    if (!siteAccessPasswordConfigured()) return next();
+    if (!siteAccessPasswordConfigured()) {
+        const onRender = String(process.env.RENDER || "").toLowerCase() === "true";
+        if (onRender || process.env.NODE_ENV === "production") {
+            return res.status(503).type("text/plain; charset=utf-8").send(
+                "Accès non configuré : définir SITE_ACCESS_PASSWORD."
+            );
+        }
+        return next();
+    }
     if (req.method === 'GET' || req.method === 'HEAD') {
         if (isIgnOrthoGet(req)) return next();
         if (isIgnWmsGet(req)) return next();
@@ -386,7 +419,13 @@ app.use((req, res, next) => {
 });
 
 io.use((socket, next) => {
-    if (!siteAccessPasswordConfigured()) return next();
+    if (!siteAccessPasswordConfigured()) {
+        const onRender = String(process.env.RENDER || "").toLowerCase() === "true";
+        if (onRender || process.env.NODE_ENV === "production") {
+            return next(new Error("unauthorized"));
+        }
+        return next();
+    }
     if (hasSiteAccessFromCookies(socket.handshake.headers.cookie)) return next();
     next(new Error('unauthorized'));
 });
@@ -650,27 +689,28 @@ function findEleveByNomPrenom(nom, prenom) {
 }
 
 /** @param {string} nom @param {string} prenom @param {string} ext */
+function safeUploadToken(value, fallback) {
+    const s = String(value || "")
+        .replace(/[\\/:*?"<>|\u0000]/g, "")
+        .replace(/\.\./g, "")
+        .trim()
+        .replace(/\s+/g, "_")
+        .slice(0, 60);
+    return s || fallback;
+}
+
 function buildTpUploadFilename(nom, prenom, ext) {
-    const safeNom = String(nom || "SANSNOM")
-        .trim()
-        .toUpperCase()
-        .replace(/\s+/g, "_") || "SANSNOM";
-    const safePrenom = String(prenom || "SANSPRENOM")
-        .trim()
-        .replace(/\s+/g, "_") || "SANSPRENOM";
+    const safeNom = safeUploadToken(String(nom || "").toUpperCase(), "SANSNOM");
+    const safePrenom = safeUploadToken(prenom, "SANSPRENOM");
     const date = new Date().toISOString().slice(0, 10);
-    return `${safeNom}_${safePrenom}_${date}${ext}`;
+    const safeExt = /^\.[a-z0-9]{1,8}$/i.test(ext) ? ext.toLowerCase() : "";
+    return `${safeNom}_${safePrenom}_${date}${safeExt}`;
 }
 
 /** Préfixe des fichiers déposés pour un élève (NOM_Prenom_). */
 function studentUploadPrefix(nom, prenom) {
-    const safeNom = String(nom || "SANSNOM")
-        .trim()
-        .toUpperCase()
-        .replace(/\s+/g, "_") || "SANSNOM";
-    const safePrenom = String(prenom || "SANSPRENOM")
-        .trim()
-        .replace(/\s+/g, "_") || "SANSPRENOM";
+    const safeNom = safeUploadToken(String(nom || "").toUpperCase(), "SANSNOM");
+    const safePrenom = safeUploadToken(prenom, "SANSPRENOM");
     return `${safeNom}_${safePrenom}_`;
 }
 
@@ -741,31 +781,38 @@ function formatFileSize(bytes) {
  * @returns {string} chemin final
  */
 function placeTpCopyForEleve(sourcePath, dir, eleve, ext) {
-    const dest = path.join(dir, buildTpUploadFilename(eleve.nom, eleve.prenom, ext));
-    if (path.resolve(dest) === path.resolve(sourcePath)) return dest;
+    const root = path.resolve(dirUploads);
+    const dest = path.resolve(dir, buildTpUploadFilename(eleve.nom, eleve.prenom, ext));
+    if (!dest.startsWith(root + path.sep)) throw new Error("Chemin de dépôt refusé.");
+    if (dest === path.resolve(sourcePath)) return dest;
     fs.copyFileSync(sourcePath, dest);
     return dest;
 }
 
-/** Ancien code classe unique (toujours accepté en secours). */
-const LEGACY_DEPOT_ACCESS_CODE = "STI2D2026";
-
-// Route pour vérifier si un code élève existe
+// Route pour vérifier si un code élève existe. Le code reste le secret : pas de liste, débit limité.
 app.get('/api/check-student/:code', (req, res) => {
+    if (!consumeRateLimit(req, "student-code", 90, 60 * 1000)) {
+        return res.status(429).json({ exists: false });
+    }
     const eleveTrouve = findEleveByCode(req.params.code);
-
     if (eleveTrouve) {
-        res.json({ exists: true, nom: eleveTrouve.nom, prenom: eleveTrouve.prenom, classe: eleveTrouve.classe });
+        res.json({ exists: true, nom: eleveTrouve.nom, prenom: eleveTrouve.prenom });
     } else {
         res.json({ exists: false });
     }
 });
 
-// Vérification binôme par nom + prénom
+// Binôme : le demandeur doit déjà présenter son propre code élève.
 app.get('/api/check-student-name', (req, res) => {
+    if (!consumeRateLimit(req, "student-name", 60, 60 * 1000)) {
+        return res.status(429).json({ exists: false });
+    }
+    if (!findEleveByCode(req.query.code)) {
+        return res.json({ exists: false });
+    }
     const eleveTrouve = findEleveByNomPrenom(req.query.nom, req.query.prenom);
     if (eleveTrouve) {
-        res.json({ exists: true, nom: eleveTrouve.nom, prenom: eleveTrouve.prenom, classe: eleveTrouve.classe });
+        res.json({ exists: true, nom: eleveTrouve.nom, prenom: eleveTrouve.prenom });
     } else {
         res.json({ exists: false });
     }
@@ -897,20 +944,63 @@ mergeQuizzesFromRepo(true);
 console.log(`[data] quizzes chargés: ${Object.keys(quizzes).length}`);
 
 // --- 3. CONFIGURATION MULTER ---
+const UPLOAD_PROJECTS = new Set([
+    "Robotique",
+    "UltraSon",
+    "Station_Meteo",
+    "Digicode",
+    "Robo_Cytron_ESP32",
+    "Veilleur_intelligent",
+]);
+const UPLOAD_EXTENSIONS = new Set([
+    ".pdf", ".zip", ".doc", ".docx", ".odt", ".ppt", ".pptx",
+    ".png", ".jpg", ".jpeg", ".webp", ".heic",
+    ".mp4", ".mov", ".txt", ".ino",
+]);
+const UPLOAD_MAX_BYTES = 80 * 1024 * 1024;
+
+function resolveUploadProjectDir(projet) {
+    if (!UPLOAD_PROJECTS.has(String(projet || ""))) return null;
+    const root = path.resolve(dirUploads);
+    const target = path.resolve(dirUploads, String(projet));
+    if (!target.startsWith(root + path.sep)) return null;
+    return target;
+}
+
+function uploadExtension(originalName) {
+    const ext = path.extname(String(originalName || "")).toLowerCase();
+    return UPLOAD_EXTENSIONS.has(ext) ? ext : "";
+}
+
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
-        const projet = req.body.projet || 'Robotique';
-        const target = path.join(dirUploads, projet);
-        if (!fs.existsSync(target)) fs.mkdirSync(target, { recursive: true });
+        const target = resolveUploadProjectDir(req.body?.projet);
+        if (!target) return cb(new Error("Projet inconnu."));
+        ensureDirSync(target);
         cb(null, target);
     },
     filename: (req, file, cb) => {
-        const nom = (req.body.nom || 'SANSNOM').toUpperCase().replace(/\s/g, '_');
-        const prenom = (req.body.prenom || 'SANSPRENOM').replace(/\s/g, '_');
-        cb(null, `${nom}_${prenom}_${new Date().toISOString().slice(0, 10)}${path.extname(file.originalname)}`);
+        const ext = uploadExtension(file.originalname);
+        if (!ext) return cb(new Error("Type de fichier refusé."));
+        const nom = safeUploadToken(String(req.body?.nom || "SANSNOM").toUpperCase(), "SANSNOM");
+        const prenom = safeUploadToken(req.body?.prenom, "SANSPRENOM");
+        cb(null, `${nom}_${prenom}_${new Date().toISOString().slice(0, 10)}${ext}`);
     }
 });
-const upload = multer({ storage: storage });
+const upload = multer({
+    storage,
+    limits: { fileSize: UPLOAD_MAX_BYTES, files: 1 },
+});
+
+function receiveTpUpload(req, res, next) {
+    upload.single("tp_file")(req, res, (err) => {
+        if (!err) return next();
+        const msg = err.code === "LIMIT_FILE_SIZE"
+            ? "Fichier trop volumineux (80 Mo maximum)."
+            : (err.message || "Fichier refusé.");
+        return res.send(`<script>alert(${JSON.stringify(msg)}); window.history.back();</script>`);
+    });
+}
 
 // Configuration Multer pour les images des Quiz
 const storageQuiz = multer.diskStorage({
@@ -2334,15 +2424,9 @@ const authentificationProf = (req, res, next) => {
             "Configuration admin manquante : définir ADMIN_USER et ADMIN_PASS dans les variables d'environnement du service (sur Render : Environment du Web Service, pas dans le Dockerfile)."
         );
     }
-
-    const auth = req.headers.authorization;
-    if (!auth) {
-        res.setHeader('WWW-Authenticate', 'Basic realm="Zone Prof"');
-        return res.status(401).send("Identification requise.");
-    }
-    const credentials = Buffer.from(auth.split(' ')[1], 'base64').toString().split(':');
-    if (credentials[0] === ADMIN_USER && credentials[1] === ADMIN_PASS) return next();
-    return res.status(401).send("Identifiants incorrects.");
+    if (isProfAuthorized(req)) return next();
+    res.setHeader('WWW-Authenticate', 'Basic realm="Zone Prof"');
+    return res.status(401).send("Identification requise.");
 };
 
 /** Remise à zéro des compteurs de visites (site + simulateur) — mémoire + disque. */
@@ -2431,10 +2515,9 @@ app.get('/api/check-access/:nomFichier', (req, res) => {
 });
 
 // --- 8. RÉCEPTION DES TP ---
-app.post('/upload-tp', upload.single('tp_file'), (req, res) => {
+app.post('/upload-tp', receiveTpUpload, (req, res) => {
     const code = normalizeStudentCode(req.body?.access_code);
     const eleve = findEleveByCode(code);
-    const legacyOk = code === LEGACY_DEPOT_ACCESS_CODE;
 
     const unlinkUpload = () => {
         if (req.file?.path) {
@@ -2446,11 +2529,19 @@ app.post('/upload-tp', upload.single('tp_file'), (req, res) => {
         }
     };
 
-    if (!eleve && !legacyOk) {
+    if (!consumeRateLimit(req, "upload-ip", 30, 60 * 60 * 1000)) {
+        unlinkUpload();
+        return res.send("<script>alert('Trop de dépôts depuis cette connexion. Réessayez plus tard.'); window.history.back();</script>");
+    }
+    if (!eleve) {
         unlinkUpload();
         return res.send(
             "<script>alert('Code incorrect ! Utilisez le code élève reçu en classe (étiquette / espace prof).'); window.history.back();</script>"
         );
+    }
+    if (!consumeRateLimit(req, "upload-code", 8, 60 * 60 * 1000, code)) {
+        unlinkUpload();
+        return res.send("<script>alert('Trop de dépôts pour ce code. Réessayez plus tard.'); window.history.back();</script>");
     }
 
     if (!req.file?.path) {
@@ -2487,16 +2578,18 @@ app.post('/upload-tp', upload.single('tp_file'), (req, res) => {
         }
     }
 
-    const dir = path.dirname(req.file.path);
-    const ext = path.extname(req.file.filename || req.file.path) || path.extname(req.file.originalname || "") || "";
-    const primary = eleve || {
-        nom: String(req.body?.nom || "SANSNOM").trim(),
-        prenom: String(req.body?.prenom || "SANSPRENOM").trim(),
-    };
+    const dir = resolveUploadProjectDir(req.body?.projet) || path.dirname(req.file.path);
+    const ext = uploadExtension(req.file.originalname) || uploadExtension(req.file.filename);
+    if (!ext) {
+        unlinkUpload();
+        return res.send("<script>alert('Type de fichier refusé.'); window.history.back();</script>");
+    }
 
     try {
-        // Compte élève 1
-        const dest1 = path.join(dir, buildTpUploadFilename(primary.nom, primary.prenom, ext));
+        // Compte élève 1 — le nom vient de l'élève inscrit, pas du formulaire.
+        const dest1 = path.resolve(dir, buildTpUploadFilename(eleve.nom, eleve.prenom, ext));
+        const root = path.resolve(dirUploads);
+        if (!dest1.startsWith(root + path.sep)) throw new Error("Chemin de dépôt refusé.");
         if (path.resolve(dest1) !== path.resolve(req.file.path)) {
             fs.renameSync(req.file.path, dest1);
             req.file.path = dest1;
@@ -2519,8 +2612,8 @@ app.post('/upload-tp', upload.single('tp_file'), (req, res) => {
     backupUploadedTpFile(req.file.path);
 
     const qui = binome
-        ? `${escapeHtml(primary.prenom)} ${escapeHtml(primary.nom)} &amp; ${escapeHtml(binome.prenom)} ${escapeHtml(binome.nom)}`
-        : `${escapeHtml(primary.prenom)} ${escapeHtml(primary.nom)}`;
+        ? `${escapeHtml(eleve.prenom)} ${escapeHtml(eleve.nom)} &amp; ${escapeHtml(binome.prenom)} ${escapeHtml(binome.nom)}`
+        : `${escapeHtml(eleve.prenom)} ${escapeHtml(eleve.nom)}`;
     const detail = binome
         ? "<p style=\"color:#94a3b8;\">Le fichier a été déposé dans les <b>deux</b> comptes.</p>"
         : "<p style=\"color:#94a3b8;\">Le fichier a été déposé dans votre compte.</p>";
@@ -2539,36 +2632,55 @@ app.post('/upload-tp', upload.single('tp_file'), (req, res) => {
 app.get('/api/chat', (req, res) => res.json(chatMessages.slice(-50))); // Renvoie les 50 derniers messages
 
 app.post('/api/chat', (req, res) => {
-    const { author, text, isProf } = req.body;
-    if(author && text) {
-        // SÉCURITÉ : Nettoyage des entrées avant enregistrement (XSS)
-        const msg = { id: Date.now(), time: new Date().toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}), author: escapeHtml(author), text: escapeHtml(text), isProf: !!isProf };
-        chatMessages.push(msg);
-        if(chatMessages.length > 200) chatMessages.shift(); // Garde l'historique propre
-        writeJsonAtomic("chat_messages.json", chatMessages);
-        res.json({success: true});
-    } else res.status(400).json({error: "Données manquantes"});
+    if (!consumeRateLimit(req, "chat", 30, 60 * 1000)) {
+        return res.status(429).json({ error: "Trop de messages. Réessayez dans une minute." });
+    }
+    const author = String(req.body?.author || "").trim().slice(0, 40);
+    const text = String(req.body?.text || "").trim().slice(0, 500);
+    if (!author || !text) return res.status(400).json({ error: "Données manquantes" });
+    const msg = {
+        id: Date.now(),
+        time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+        author: escapeHtml(author),
+        text: escapeHtml(text),
+        isProf: isProfAuthorized(req),
+    };
+    chatMessages.push(msg);
+    if (chatMessages.length > 200) chatMessages.shift();
+    writeJsonAtomic("chat_messages.json", chatMessages);
+    io.emit("chat message", msg);
+    res.json({ success: true, isProf: msg.isProf });
 });
 
 // --- 8c. API ENVOI EMAIL ---
 app.post('/api/send-email', async (req, res) => {
-    const { name, email, message } = req.body;
+    if (!consumeRateLimit(req, "mail", 5, 60 * 60 * 1000)) {
+        return res.status(429).json({ success: false });
+    }
+    const gmailPass = process.env.GMAIL_PASS;
+    if (!gmailPass) {
+        console.error("Envoi mail impossible : GMAIL_PASS absent.");
+        return res.status(503).json({ success: false });
+    }
+    const name = String(req.body?.name || "").replace(/[\r\n]/g, " ").trim().slice(0, 80);
+    const email = String(req.body?.email || "").replace(/[\r\n]/g, "").trim().slice(0, 120);
+    const message = String(req.body?.message || "").trim().slice(0, 4000);
+    if (!name || !message || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ success: false });
+    }
 
-    // Configuration de l'envoi (Gmail)
-    // ⚠️ Remplacez le mot de passe ci-dessous par votre "Mot de passe d'application" Gmail
-    // (https://myaccount.google.com/apppasswords)
     const transporter = nodemailer.createTransport({
         service: 'gmail',
         auth: {
-            user: 'manuel.hadot@gmail.com', // Votre adresse Gmail
-            pass: process.env.GMAIL_PASS || 'krazgfcgsuusibbx' // Utilise la variable d'environnement si disponible
+            user: 'manuel.hadot@gmail.com',
+            pass: gmailPass,
         }
     });
 
     const mailOptions = {
-        from: '"Site STI2D" <manuel.hadot@gmail.com>', // L'expéditeur technique doit être votre compte pour passer les filtres Gmail
+        from: '"Site STI2D" <manuel.hadot@gmail.com>',
         to: 'manuel.hadot@gmail.com',
-        replyTo: email, // Permet de répondre directement à l'élève en cliquant sur "Répondre"
+        replyTo: email,
         subject: `[Site STI2D] Nouveau message de ${name}`,
         text: `Nom: ${name}\nEmail de réponse: ${email}\n\nMessage:\n${message}`
     };
@@ -2578,7 +2690,7 @@ app.post('/api/send-email', async (req, res) => {
         res.json({ success: true });
     } catch (error) {
         console.error("Erreur envoi mail:", error);
-        res.status(500).json({ success: false, error: error.message });
+        res.status(500).json({ success: false });
     }
 });
 
@@ -3429,13 +3541,21 @@ function writeQuizzesToDisk() {
     writeJsonAtomic("quizzes.json", quizzes);
 }
 
+function safeEqualText(a, b) {
+    const hash = (s) => crypto.createHash("sha256").update(String(s), "utf8").digest();
+    return crypto.timingSafeEqual(hash(a), hash(b));
+}
+
 function isProfAuthorized(req) {
     if (!ADMIN_USER || !ADMIN_PASS) return false;
     const auth = req.headers.authorization;
     if (!auth || !auth.startsWith("Basic ")) return false;
     try {
-        const credentials = Buffer.from(auth.split(" ")[1], "base64").toString().split(":");
-        return credentials[0] === ADMIN_USER && credentials[1] === ADMIN_PASS;
+        const decoded = Buffer.from(auth.slice(6).trim(), "base64").toString("utf8");
+        const idx = decoded.indexOf(":");
+        if (idx < 0) return false;
+        return safeEqualText(decoded.slice(0, idx), ADMIN_USER)
+            && safeEqualText(decoded.slice(idx + 1), ADMIN_PASS);
     } catch {
         return false;
     }
@@ -3949,6 +4069,8 @@ async function onServerListening() {
         if (siteAccessCookieMaxAgeSecondsForSetCookie() == null) {
             console.log('   ↳ SITE_ACCESS_MAX_AGE_SEC=session : cookie jusqu’à fermeture du navigateur');
         }
+    } else if (String(process.env.RENDER || "").toLowerCase() === "true" || process.env.NODE_ENV === "production") {
+        console.error("SITE_ACCESS_PASSWORD absent : le site répond 503 tant qu'il n'est pas défini.");
     }
 }
 
