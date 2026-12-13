@@ -1741,18 +1741,16 @@
         ]
       },
       {
-        "text": "Quels énoncés décrivent correctement les modes Wi-Fi de l'ESP32 ?",
+        "text": "En mode SoftAP, l'ESP32 :",
         "answers": [
-          "En STA, l'ESP32 se connecte à un Wi-Fi déjà existant",
-          "En SoftAP, l'ESP32 crée son propre Wi-Fi",
-          "En STA, l'adresse IP est fournie par le routeur",
-          "Le SoftAP a besoin du Wi-Fi du lycée",
-          "Le SoftAP est un réseau WAN"
+          "crée son propre réseau Wi-Fi",
+          "doit utiliser le Wi-Fi du lycée",
+          "devient un site Internet public",
+          "n'a pas de nom de réseau",
+          "supprime l'adresse IP du téléphone"
         ],
         "correct": [
-          0,
-          1,
-          2
+          0
         ]
       },
       {
@@ -1811,18 +1809,16 @@
         ]
       },
       {
-        "text": "Dans le veilleur connecté, quelles affirmations sont exactes ?",
+        "text": "Le Wi-Fi est :",
         "answers": [
-          "Le Wi-Fi ne remplace pas le câblage du capteur et de la LED",
-          "Le réseau sert à communiquer l'état sur le réseau local",
-          "La page est servie par l'ESP32",
-          "On construit un site Internet public",
-          "Le capteur devient inutile"
+          "un réseau local sans fil",
+          "un câble entre deux cartes",
+          "un site Internet public",
+          "une adresse MAC",
+          "le port 80"
         ],
         "correct": [
-          0,
-          1,
-          2
+          0
         ]
       },
       {
@@ -1895,13 +1891,13 @@
         ]
       },
       {
-        "text": "En C++, que vaut l'expression 5 / 2 lorsque 5 et 2 sont des entiers ?",
+        "text": "En C++, que vaut l'expression 7 / 3 lorsque 7 et 3 sont des entiers ?",
         "answers": [
           "2",
           "2.5",
           "3",
-          "0",
-          "5"
+          "2.33",
+          "1"
         ],
         "correct": [
           0
@@ -1966,18 +1962,16 @@
         ]
       },
       {
-        "text": "Avec if, else if et else :",
+        "text": "Dans un if, un else if et un else, qu'est-ce qui s'exécute ?",
         "answers": [
-          "seul le premier cas vrai est exécuté",
-          "else traite les cas qui n'ont pas déjà été choisis",
-          "on met les accolades même pour une seule instruction",
-          "tous les cas vrais sont exécutés l'un après l'autre",
-          "else if s'exécute toujours après else"
+          "seulement le premier cas dont la condition est vraie",
+          "tous les cas dont la condition est vraie",
+          "toujours le else, même si le if est vrai",
+          "le else if avant le if",
+          "aucune condition n'est testée"
         ],
         "correct": [
-          0,
-          1,
-          2
+          0
         ]
       },
       {
@@ -2145,6 +2139,6 @@
         "answer": "127"
       }
     ],
-    "revision": 2
+    "revision": 3
   }
 }
