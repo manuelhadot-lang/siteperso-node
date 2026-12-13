@@ -64,6 +64,13 @@ function consumeRateLimit(req, bucket, max, windowMs, keyExtra) {
     return true;
 }
 
+function rateLimitExceeded(req, bucket, max, windowMs, keyExtra) {
+    const now = Date.now();
+    const key = `${bucket}|${keyExtra || clientIp(req)}`;
+    const fresh = (rateBuckets.get(key)?.hits || []).filter((t) => now - t < windowMs);
+    return fresh.length >= max;
+}
+
 /** Mot de passe « vitrine » : si SITE_ACCESS_PASSWORD est défini (ex. sur Render), tout le site exige une session cookie. */
 const SITE_ACCESS_COOKIE = 'site_unlock';
 const SITE_ACCESS_DEFAULT_MAX_AGE_SEC = 60 * 60 * 24 * 7; // 7 jours si SITE_ACCESS_MAX_AGE_SEC non défini
@@ -318,17 +325,15 @@ app.get('/acces-site', (req, res) => {
 
 app.post('/acces-site', (req, res) => {
     if (!siteAccessPasswordConfigured()) return res.redirect('/');
-    if (!consumeRateLimit(req, "site-login", 20, 5 * 60 * 1000)) {
+    if (rateLimitExceeded(req, "site-login", 20, 5 * 60 * 1000)) {
         return res.status(429).send("Trop de tentatives. Réessayez dans quelques minutes.");
     }
     const rawNext = req.body && typeof req.body.next === 'string' ? req.body.next : '/';
     const nextTarget = isSafeSiteRedirectTarget(rawNext) ? rawNext : '/';
     const sent = req.body && typeof req.body.password === 'string' ? req.body.password : '';
-    const expected = process.env.SITE_ACCESS_PASSWORD;
-    const a = Buffer.from(sent, 'utf8');
-    const b = Buffer.from(expected, 'utf8');
-    const ok = a.length === b.length && crypto.timingSafeEqual(a, b);
+    const ok = safeEqualText(sent, process.env.SITE_ACCESS_PASSWORD);
     if (!ok) {
+        consumeRateLimit(req, "site-login", 20, 5 * 60 * 1000);
         return res.redirect(302, '/acces-site?err=1&next=' + encodeURIComponent(nextTarget));
     }
     setSiteAccessCookie(res, createSiteAccessToken());
@@ -1006,11 +1011,21 @@ function receiveTpUpload(req, res, next) {
 }
 
 // Configuration Multer pour les images des Quiz
+const QUIZ_IMAGE_EXT = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]);
 const storageQuiz = multer.diskStorage({
     destination: (req, file, cb) => cb(null, dirQuizAssets),
-    filename: (req, file, cb) => cb(null, 'img_' + Date.now() + path.extname(file.originalname))
+    filename: (req, file, cb) => {
+        const ext = path.extname(file.originalname || "").toLowerCase();
+        cb(null, `img_${Date.now()}${QUIZ_IMAGE_EXT.has(ext) ? ext : ".png"}`);
+    }
 });
-const uploadQuiz = multer({ storage: storageQuiz });
+const uploadQuiz = multer({
+    storage: storageQuiz,
+    limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    fileFilter: (req, file, cb) => {
+        cb(null, QUIZ_IMAGE_EXT.has(path.extname(file.originalname || "").toLowerCase()));
+    },
+});
 
 const BACKUP_JSON_FILES = [
     "eleves.json",
@@ -1214,6 +1229,82 @@ app.get('/favicon.ico', (req, res) => {
     res.type('image/svg+xml');
     res.sendFile(path.join(__dirname, 'public', 'favicon.svg'));
 });
+const FICHE_TITLES = {
+    "Fiche_binaire.pdf": "Binaire",
+    "Fiche_eleve_Veilleur_intelligent.pdf": "Veilleur intelligent",
+    "Fiche_fonctions_Cpp_1ere_STI2D.pdf": "Fonctions C++ — 1ère STI2D",
+    "Fiche_programmation_Cpp_1ere_STI2D.pdf": "Programmation C++ — 1ère STI2D",
+    "Fiche_reseaux_wifi_1ere_STI2D.pdf": "Réseaux Wi-Fi — 1ère STI2D",
+    "Fiche_resistance_loi_ohm_1ere_STI2D.pdf": "Résistance et loi d'Ohm — 1ère STI2D",
+    "Fiche_systemes_microprogrammes_1ere_STI2D.pdf": "Systèmes microprogrammés — 1ère STI2D",
+};
+
+function listFiches() {
+    const dir = path.join(__dirname, "fiches");
+    if (!fs.existsSync(dir)) return [];
+    return fs.readdirSync(dir)
+        .filter((name) => name.toLowerCase().endsWith(".pdf") && !name.startsWith("."))
+        .sort((a, b) => (FICHE_TITLES[a] || a).localeCompare(FICHE_TITLES[b] || b, "fr"));
+}
+
+function ficheFilePath(nomFichier) {
+    const name = path.basename(String(nomFichier || ""));
+    if (!name || name !== nomFichier || !name.toLowerCase().endsWith(".pdf")) return null;
+    const root = path.resolve(__dirname, "fiches");
+    const filePath = path.resolve(root, name);
+    if (!filePath.startsWith(root + path.sep) || !fs.existsSync(filePath)) return null;
+    return filePath;
+}
+
+app.get("/fiches", (req, res) => {
+    const cards = listFiches().map((name) => {
+        const title = FICHE_TITLES[name] || name.replace(/\.pdf$/i, "").replace(/_/g, " ");
+        return `<div class="course-card">
+                    <span class="file-type">PDF</span>
+                    <h3>${escapeHtml(title)}</h3>
+                    <p>Fiche</p>
+                    <a href="/fiches/${encodeURIComponent(name)}" class="download-btn">Télécharger</a>
+                </div>`;
+    }).join("");
+    res.setHeader("Cache-Control", "no-store");
+    res.type("html").send(`<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Fiches | STI2D</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <div class="header-main">
+            <a href="/" class="logo-container">
+                <span class="logo-title">STI2D</span>
+            </a>
+            <h1>FICHES</h1>
+        </div>
+    </header>
+    <main class="container">
+        <div class="course-section">
+            <h2 class="sequence-title">FICHES DE SYNTHÈSE</h2>
+            <div class="grid">
+                ${cards || "<p>Aucune fiche pour le moment.</p>"}
+            </div>
+        </div>
+        <p style="text-align:center; margin-top:40px; margin-bottom:40px;">
+            <a href="/" style="color: #94a3b8; text-decoration: none;">← Retour à l'accueil</a>
+        </p>
+    </main>
+    <script src="/site-access-unload.js" defer></script>
+</body>
+</html>`);
+});
+
+app.get("/fiches/:nomFichier", (req, res) => {
+    const filePath = ficheFilePath(req.params.nomFichier);
+    if (!filePath) return res.status(404).send("Fiche introuvable.");
+    res.download(filePath);
+});
+
 // Images quiz persistantes (DATA_DIR) — avant le static public pour primer.
 app.use("/quiz-assets", express.static(dirQuizAssets));
 app.use(express.static('public'));
@@ -2490,6 +2581,13 @@ function isPublicCourseDocument(filename) {
     return !filename.startsWith('.') && !/^Notes_TP1_TP2\.xlsx$/i.test(filename);
 }
 
+function resolveInside(rootDir, ...parts) {
+    const root = path.resolve(rootDir);
+    const target = path.resolve(root, ...parts);
+    if (target !== root && !target.startsWith(root + path.sep)) return null;
+    return target;
+}
+
 app.get('/get-doc/:sousDossier/:nomFichier', (req, res) => {
     const { sousDossier, nomFichier } = req.params;
     
@@ -2503,11 +2601,15 @@ app.get('/get-doc/:sousDossier/:nomFichier', (req, res) => {
     const dateAcces = docReleaseDate(sousDossier, nomFichier);
     if (dateAcces && aujourdhui < dateAcces) return res.send(`<script>alert("🔒 Disponible le ${dateAcces.split('-').reverse().join('/')}"); window.history.back();</script>`);
     
-    const filePath = path.join(dirDocs, sousDossier, nomFichier);
-    
-    // Vérifie que le fichier est bien DANS le dossier prévu
-    if (filePath.startsWith(dirDocs) && fs.existsSync(filePath)) res.download(filePath);
-    else res.status(404).send("Fichier introuvable ou accès refusé.");
+    const filePath = resolveInside(dirDocs, sousDossier, nomFichier);
+    let stat = null;
+    try {
+        stat = filePath && fs.statSync(filePath);
+    } catch {
+        stat = null;
+    }
+    if (!filePath || !stat?.isFile()) return res.status(404).send("Fichier introuvable ou accès refusé.");
+    res.download(filePath);
 });
 
 // API pour masquer les boutons sur les pages de cours
@@ -2633,7 +2735,20 @@ app.post('/upload-tp', receiveTpUpload, (req, res) => {
 });
 
 // --- 8b. API TCHAT ---
-app.get('/api/chat', (req, res) => res.json(chatMessages.slice(-50))); // Renvoie les 50 derniers messages
+function decodeStoredHtml(text) {
+    return String(text ?? "")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&#039;/g, "'")
+        .replace(/&amp;/g, "&");
+}
+
+app.get('/api/chat', (req, res) => res.json(chatMessages.slice(-50).map((message) => ({
+    ...message,
+    author: decodeStoredHtml(message.author),
+    text: decodeStoredHtml(message.text),
+}))));
 
 app.post('/api/chat', (req, res) => {
     if (!consumeRateLimit(req, "chat", 30, 60 * 1000)) {
@@ -2645,8 +2760,8 @@ app.post('/api/chat', (req, res) => {
     const msg = {
         id: Date.now(),
         time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-        author: escapeHtml(author),
-        text: escapeHtml(text),
+        author,
+        text,
         isProf: isProfAuthorized(req),
     };
     chatMessages.push(msg);
@@ -3081,11 +3196,12 @@ app.post('/update-docs-dates', authentificationProf, (req, res) => {
 
 app.get('/download-copie/:projet/:file', authentificationProf, (req, res) => {
     const { projet, file } = req.params;
-    // SÉCURITÉ : Empêcher le Path Traversal dans l'espace prof
-    if (file.includes('..') || file.includes('/') || file.includes('\\') || projet.includes('..')) {
+    if (!UPLOAD_PROJECTS.has(projet) || !file || file !== path.basename(file) || file.startsWith(".")) {
         return res.status(403).send("Accès interdit.");
     }
-    res.download(path.join(dirUploads, projet, file));
+    const filePath = resolveInside(dirUploads, projet, file);
+    if (!filePath) return res.status(403).send("Accès interdit.");
+    res.download(filePath);
 });
 
 /** Espace dépôt d’un élève : liste des fichiers par projet. */
@@ -3181,19 +3297,10 @@ app.post('/admin/supprimer-copie', authentificationProf, (req, res) => {
     const file = String(req.body?.file || "");
     const classe = String(req.body?.classe || "").trim();
     const code = String(req.body?.code || "").trim();
-    if (
-        !projet ||
-        !file ||
-        file.includes("..") ||
-        file.includes("/") ||
-        file.includes("\\") ||
-        projet.includes("..") ||
-        projet.includes("/") ||
-        projet.includes("\\")
-    ) {
-        return res.status(403).send("Accès interdit.");
-    }
-    const full = path.join(dirUploads, projet, file);
+    const full = !UPLOAD_PROJECTS.has(projet) || file !== path.basename(file) || file.startsWith(".")
+        ? null
+        : resolveInside(dirUploads, projet, file);
+    if (!full) return res.status(403).send("Accès interdit.");
     try {
         if (fs.existsSync(full)) fs.unlinkSync(full);
     } catch (err) {
@@ -3538,7 +3645,7 @@ app.post("/admin/restore-zip", authentificationProf, (req, res) => {
 // 1. API pour uploader une image de question
 app.post('/api/upload-asset', authentificationProf, uploadQuiz.single('file'), (req, res) => {
     if (req.file) res.json({ url: '/quiz-assets/' + req.file.filename });
-    else res.status(500).json({ error: "Erreur upload" });
+    else res.status(400).json({ error: "Image refusée" });
 });
 
 function writeQuizzesToDisk() {
@@ -3632,13 +3739,22 @@ app.get('/api/get-quiz/:id', (req, res) => {
         return res.status(403).json({ error: "Ce quiz n’est pas proposé aux élèves pour le moment." });
     }
     res.set('Cache-Control', 'no-store');
+    if (isProfAuthorized(req)) return res.json(q);
     res.json({
         ...quizListItem(q),
-        questions: (Array.isArray(q.questions) ? q.questions : []).map(question => ({
-            text: question?.text,
-            image: question?.image,
-            answers: Array.isArray(question?.answers) ? question.answers.map(String) : [],
-        })),
+        questions: (Array.isArray(q.questions) ? q.questions : []).map((question) => {
+            const image = /^\/quiz-assets\/img_\d+\.(?:png|jpe?g|gif|webp)$/.test(String(question?.image || ""))
+                ? question.image
+                : "";
+            if (question?.type === "saisie") return { text: question.text, type: "saisie", image };
+            return {
+                text: question?.text,
+                type: "choix",
+                multiple: Array.isArray(question?.correct),
+                image,
+                answers: Array.isArray(question?.answers) ? question.answers.map(String) : [],
+            };
+        }),
     });
 });
 
@@ -3840,6 +3956,11 @@ app.get('/gestion-quiz', authentificationProf, (req, res) => {
                 const container = document.getElementById('questions-container');
                 container.innerHTML = "";
                 currentQuiz.questions.forEach((q, idx) => {
+                    if (q.type === "saisie" || Array.isArray(q.correct)) {
+                        const safe = String(q.text || "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+                        container.innerHTML += \`<div class="question-box"><h3>Question \${idx + 1}</h3><p>\${safe}</p><p style="color:#94a3b8;">Plusieurs réponses ou saisie : cette question reste enregistrée, mais cet écran ne la modifie pas.</p></div>\`;
+                        return;
+                    }
                     container.innerHTML += \`
                     <div class="question-box" id="q-box-\${idx}">
                         <div style="display:flex; justify-content:space-between;">
@@ -4001,6 +4122,43 @@ app.post('/admin/supprimer-note', authentificationProf, (req, res) => {
     res.redirect('/espace-correction');
 });
 
+function normalizeQuizText(value) {
+    return String(value ?? "")
+        .trim()
+        .replace(/\u2212/g, "-")
+        .replace(/,/g, ".")
+        .replace(/\s+/g, "")
+        .toLowerCase()
+        .replace(/^0b/, "")
+        .replace(/^0x/, "");
+}
+
+function quizTextsMatch(given, expected) {
+    const left = normalizeQuizText(given);
+    const right = normalizeQuizText(expected);
+    if (left === right) return true;
+    if (/^[01]+$/.test(right)) return false;
+    if (!/^-?\d+(\.\d+)?$/.test(left) || !/^-?\d+(\.\d+)?$/.test(right)) return false;
+    return Number(left) === Number(right);
+}
+
+function gradeQuizAnswer(question, choice) {
+    if (question?.type === "saisie") {
+        const accepted = Array.isArray(question.accept) ? question.accept : [question.answer];
+        return accepted.some((item) => quizTextsMatch(choice, item));
+    }
+    const answers = Array.isArray(question?.answers) ? question.answers : [];
+    if (Array.isArray(question?.correct)) {
+        if (!Array.isArray(choice)) return false;
+        const selected = [...new Set(choice.map(Number))];
+        if (selected.some((n) => !Number.isInteger(n) || n < 0 || n >= answers.length)) return false;
+        return selected.length === question.correct.length
+            && question.correct.every((n) => selected.includes(Number(n)));
+    }
+    const correct = /^\d+$/.test(String(question?.correct)) ? Number(question.correct) : -1;
+    return Number.isInteger(choice) && choice === correct && correct >= 0 && correct < answers.length;
+}
+
 // Route API pour que le Quiz envoie la note
 app.post('/api/save-note', (req, res) => {
     if (!consumeRateLimit(req, "quiz-submit", 90, 60 * 1000)) {
@@ -4020,13 +4178,8 @@ app.post('/api/save-note', (req, res) => {
     }
     let score = 0;
     for (const [i, question] of questions.entries()) {
-        const choice = choices[i];
-        const correct = /^\d+$/.test(String(question?.correct)) ? Number(question.correct) : -1;
-        if (!Array.isArray(question?.answers) || correct < 0 || correct >= question.answers.length
-            || !Number.isInteger(choice) || choice < 0 || choice >= question.answers.length) {
-            return res.status(400).json({ error: "Réponse ou question invalide." });
-        }
-        if (choice === correct) score++;
+        if (!gradeQuizAnswer(question, choices[i])) continue;
+        score++;
     }
     const eleve = baseEleves[identity.classe].find(e => e.code === identity.code);
     const previous = eleve.notes;

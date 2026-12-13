@@ -141,18 +141,27 @@
             document.getElementById('pseudo-input').value = "PROF";
         }
 
+        function appendMessage(m) {
+            const container = document.getElementById('messages-container');
+            const row = document.createElement("div");
+            row.className = "msg" + (m.isProf ? " prof" : "");
+            const header = document.createElement("div");
+            header.className = "msg-header";
+            header.textContent = (m.isProf ? "🎓 PROFESSEUR" : m.author) + " • " + m.time;
+            const body = document.createElement("div");
+            body.textContent = m.text;
+            row.append(header, body);
+            container.append(row);
+            container.scrollTop = container.scrollHeight;
+        }
+
         async function loadMessages() {
             try {
                 const res = await fetch('/api/chat');
                 const msgs = await res.json();
                 const container = document.getElementById('messages-container');
-                container.innerHTML = msgs.map(m => `
-                    <div class="msg ${m.isProf ? 'prof' : ''}">
-                        <div class="msg-header">${m.isProf ? '🎓 PROFESSEUR' : m.author} • ${m.time}</div>
-                        ${m.text}
-                    </div>
-                `).join('');
-                container.scrollTop = container.scrollHeight;
+                container.replaceChildren();
+                msgs.forEach(appendMessage);
             } catch(e) { console.error("Erreur tchat", e); }
         }
 
@@ -160,16 +169,7 @@
         const socket = io();
 
         // Écoute des nouveaux messages en temps réel
-        socket.on('chat message', (m) => {
-            const container = document.getElementById('messages-container');
-            container.innerHTML += `
-                <div class="msg ${m.isProf ? 'prof' : ''}">
-                    <div class="msg-header">${m.isProf ? '🎓 PROFESSEUR' : m.author} • ${m.time}</div>
-                    ${m.text}
-                </div>
-            `;
-            container.scrollTop = container.scrollHeight;
-        });
+        socket.on('chat message', appendMessage);
 
         async function sendMsg() {
             const author = document.getElementById('pseudo-input').value.trim();

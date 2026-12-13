@@ -1662,5 +1662,502 @@
     ],
     "date": "2026-10-30",
     "published": false
+  },
+  "quiz_reseaux_cpp_binaire": {
+    "id": "quiz_reseaux_cpp_binaire",
+    "title": "Réseaux, C++ et binaire sur 8 bits",
+    "published": true,
+    "questions": [
+      {
+        "text": "Que signifie le sigle LAN ?",
+        "answers": [
+          "Local Area Network",
+          "Large Area Network",
+          "Link Access Node",
+          "Logical Address Number",
+          "Low Amplitude Network"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "Un réseau informatique permet :",
+        "answers": [
+          "d'échanger des données",
+          "de relier des machines",
+          "de transporter des fichiers, des pages ou des mesures",
+          "de supprimer forcément l'adresse IP",
+          "de remplacer obligatoirement le câblage du capteur"
+        ],
+        "correct": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "text": "On ouvre http://192.168.4.1 dans le navigateur du téléphone. Quelles affirmations sont vraies ?",
+        "answers": [
+          "Le navigateur est le client",
+          "L'ESP32 est le serveur",
+          "Le téléphone envoie une requête HTTP",
+          "L'ESP32 est le client",
+          "Le serveur renvoie la page"
+        ],
+        "correct": [
+          0,
+          1,
+          2,
+          4
+        ]
+      },
+      {
+        "text": "Le SSID est :",
+        "answers": [
+          "le nom visible du réseau Wi-Fi",
+          "l'adresse IP",
+          "le port HTTP",
+          "le mot de passe",
+          "l'adresse MAC"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "Pour rejoindre un réseau Wi-Fi, on utilise en général :",
+        "answers": [
+          "le SSID",
+          "un mot de passe si le réseau est sécurisé",
+          "une adresse IP, par DHCP ou fixe",
+          "le mot de passe du lycée écrit dans le programme",
+          "un nom de domaine public obligatoire"
+        ],
+        "correct": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "text": "Quels énoncés décrivent correctement les modes Wi-Fi de l'ESP32 ?",
+        "answers": [
+          "En STA, l'ESP32 se connecte à un Wi-Fi déjà existant",
+          "En SoftAP, l'ESP32 crée son propre Wi-Fi",
+          "En STA, l'adresse IP est fournie par le routeur",
+          "Le SoftAP a besoin du Wi-Fi du lycée",
+          "Le SoftAP est un réseau WAN"
+        ],
+        "correct": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "text": "Le port 80 est :",
+        "answers": [
+          "le port classique d'un serveur web",
+          "le réglage du moniteur série",
+          "l'adresse MAC",
+          "le nombre de bits d'un octet",
+          "la fréquence 2,4 GHz"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "Quelles sont des bonnes pratiques du TP Wi-Fi ?",
+        "answers": [
+          "Choisir un SSID différent pour chaque binôme",
+          "Utiliser un mot de passe SoftAP d'au moins 8 caractères",
+          "Afficher l'adresse IP dans le moniteur série à 115200 bauds",
+          "Écrire dans le programme le mot de passe Wi-Fi du lycée",
+          "Laisser le veilleur fonctionner même si personne n'ouvre la page"
+        ],
+        "correct": [
+          0,
+          1,
+          2,
+          4
+        ]
+      },
+      {
+        "text": "Quelle différence retient-on entre adresse MAC et adresse IP ?",
+        "answers": [
+          "La MAC identifie la carte réseau, l'IP sert au routage local",
+          "L'IP identifie la carte en usine et la MAC sert au routage",
+          "Ce sont deux noms du SSID",
+          "La MAC est le port 80",
+          "L'adresse IP est toujours 127.0.0.1"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "Le code HTTP 200 signifie :",
+        "answers": [
+          "Le serveur répond et envoie le contenu",
+          "Le Wi-Fi est coupé",
+          "La page demandée n'existe pas",
+          "Le client joue le rôle du serveur",
+          "C'est une adresse IP"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "Dans le veilleur connecté, quelles affirmations sont exactes ?",
+        "answers": [
+          "Le Wi-Fi ne remplace pas le câblage du capteur et de la LED",
+          "Le réseau sert à communiquer l'état sur le réseau local",
+          "La page est servie par l'ESP32",
+          "On construit un site Internet public",
+          "Le capteur devient inutile"
+        ],
+        "correct": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "text": "En SoftAP, l'adresse souvent proposée au navigateur est :",
+        "answers": [
+          "http://192.168.4.1",
+          "http://8.8.8.8",
+          "http://localhost:22",
+          "2,4 GHz",
+          "GPIO34"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "Quelles règles d'écriture du C++ sont justes ?",
+        "answers": [
+          "Une instruction se termine par un point-virgule",
+          "Un bloc est entouré d'accolades { }",
+          "Un commentaire // n'est pas exécuté",
+          "n et N désignent la même variable",
+          "Le C++ ignore la différence entre majuscules et minuscules"
+        ],
+        "correct": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "text": "Dans un programme Arduino ou ESP32 :",
+        "answers": [
+          "setup() s'exécute une fois et loop() se répète",
+          "loop() s'exécute une fois et setup() se répète",
+          "setup() et loop() ne s'exécutent qu'une fois",
+          "aucune des deux fonctions ne se répète",
+          "setup() doit renvoyer un int"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "Une variable en C++ :",
+        "answers": [
+          "possède un type, un nom et une valeur",
+          "peut changer de valeur",
+          "n'existe que dans son bloc si elle y est déclarée",
+          "garde toujours sa valeur lorsque la carte est hors tension",
+          "a le même nom si l'on change seulement une majuscule"
+        ],
+        "correct": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "text": "Dans un test, quelle écriture est la bonne ?",
+        "answers": [
+          "= affecte une valeur et == compare",
+          "== affecte une valeur et = compare",
+          "les deux symboles comparent",
+          "!= sert à affecter",
+          "= est obligatoire pour comparer dans un if"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "En C++, que vaut l'expression 5 / 2 lorsque 5 et 2 sont des entiers ?",
+        "answers": [
+          "2",
+          "2.5",
+          "3",
+          "0",
+          "5"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "La boucle for (int i = 0; i < 4; i++) :",
+        "answers": [
+          "fait 4 tours, avec i égal à 0, 1, 2 puis 3",
+          "fait 5 tours, avec i de 0 à 4",
+          "fait 4 tours, avec i de 1 à 4",
+          "fait 3 tours",
+          "laisse i utilisable dans tout le programme après la boucle"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "Une boucle while :",
+        "answers": [
+          "teste sa condition avant d'exécuter le bloc",
+          "ne s'exécute pas si la condition est fausse dès le début",
+          "sert quand on ne connaît pas le nombre de tours à l'avance",
+          "s'exécute toujours au moins une fois",
+          "ne doit jamais relire une entrée dans son bloc"
+        ],
+        "correct": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "text": "À propos de const :",
+        "answers": [
+          "le nom désigne une valeur que le programme ne doit plus modifier",
+          "le compilateur refuse une instruction comme SEUIL = 30",
+          "on le préfère à #define parce que le type est visible",
+          "il n'a ni type ni contrôle",
+          "il se comporte exactement comme une variable modifiable"
+        ],
+        "correct": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "text": "Quelles écritures de types sont correctes ?",
+        "answers": [
+          "int pour un entier et float pour un décimal",
+          "bool pour une valeur vraie ou fausse",
+          "un caractère seul s'écrit entre apostrophes, comme 'A'",
+          "un texte s'écrit entre apostrophes, comme 'bonjour'",
+          "un décimal s'écrit 3,3"
+        ],
+        "correct": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "text": "Quels énoncés sur les fonctions sont vrais ?",
+        "answers": [
+          "return renvoie le résultat lorsque le type de retour n'est pas void",
+          "une fonction void ne renvoie pas de valeur",
+          "les paramètres sont les valeurs reçues lors de l'appel",
+          "une fonction void doit obligatoirement renvoyer un int",
+          "addition(3, 5) envoie les valeurs 3 et 5"
+        ],
+        "correct": [
+          0,
+          1,
+          2,
+          4
+        ]
+      },
+      {
+        "text": "La fonction bool estNuit(int seuil) fait return lux < seuil. Elle :",
+        "answers": [
+          "renvoie vrai lorsque la mesure est inférieure au seuil",
+          "est de type bool",
+          "renvoie le numéro de la broche",
+          "allume directement la LED",
+          "renvoie toujours faux"
+        ],
+        "correct": [
+          0,
+          1
+        ]
+      },
+      {
+        "text": "Quels sont des pièges signalés par la fiche de programmation ?",
+        "answers": [
+          "écrire = au lieu de == dans un if",
+          "oublier d'augmenter le compteur d'un while",
+          "utiliser == pour comparer dans un if",
+          "oublier de relire une entrée dans un while",
+          "compter un tour de trop avec <="
+        ],
+        "correct": [
+          0,
+          1,
+          3,
+          4
+        ]
+      },
+      {
+        "text": "Quelles affirmations sur le binaire sont exactes ?",
+        "answers": [
+          "Il n'utilise que les symboles 0 et 1",
+          "Un groupe de 8 bits forme un octet",
+          "Sur 8 bits non signés, les valeurs vont de 0 à 255",
+          "Le bit de poids fort est le bit de droite",
+          "2 puissance 10 vaut 1000"
+        ],
+        "correct": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "text": "Sur un octet, quel est le poids du bit le plus à gauche, le bit 7 ?",
+        "answers": [
+          "128",
+          "64",
+          "256",
+          "1",
+          "8"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "Quelles correspondances hexadécimales sont justes ?",
+        "answers": [
+          "Un chiffre hexadécimal représente 4 bits",
+          "A vaut 10 et F vaut 15",
+          "C vaut 12",
+          "F vaut 16",
+          "1010 en binaire s'écrit A en hexadécimal"
+        ],
+        "correct": [
+          0,
+          1,
+          2,
+          4
+        ]
+      },
+      {
+        "text": "En addition binaire :",
+        "answers": [
+          "1 + 1 donne une somme 0 et une retenue 1",
+          "0110 + 0101 donne 1011",
+          "1 + 1 donne une somme 2 sans retenue",
+          "0 + 0 donne une somme 1",
+          "1 + 0 donne une somme 0"
+        ],
+        "correct": [
+          0,
+          1
+        ]
+      },
+      {
+        "text": "Quelles équivalences d'unités sont correctes ?",
+        "answers": [
+          "1 Kio = 1024 octets",
+          "1 Mio = 2 puissance 20 octets",
+          "1 octet = 8 bits",
+          "1 Kio = 1000 bits",
+          "2 puissance 10 = 1000"
+        ],
+        "correct": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "text": "Sur 8 bits signés, en complément à 2 :",
+        "answers": [
+          "le bit de gauche est le bit de signe",
+          "si ce bit vaut 1, le nombre est négatif",
+          "les valeurs vont de -128 à 127",
+          "11111111 représente 255",
+          "01111111 représente 127"
+        ],
+        "correct": [
+          0,
+          1,
+          2,
+          4
+        ]
+      },
+      {
+        "text": "Binaire non signé sur 8 bits : quelle est la valeur décimale de 10110100 ?",
+        "type": "saisie",
+        "answer": "180"
+      },
+      {
+        "text": "Binaire non signé sur 8 bits : quelle est la valeur décimale de 11110000 ?",
+        "type": "saisie",
+        "answer": "240"
+      },
+      {
+        "text": "Binaire signé sur 8 bits, en complément à 2 : quelle est la valeur décimale de 11110000 ?",
+        "type": "saisie",
+        "answer": "-16"
+      },
+      {
+        "text": "Binaire signé sur 8 bits, en complément à 2 : quelle est la valeur décimale de 10000000 ?",
+        "type": "saisie",
+        "answer": "-128"
+      },
+      {
+        "text": "Binaire signé sur 8 bits, en complément à 2 : quelle est la valeur décimale de 11111111 ?",
+        "type": "saisie",
+        "answer": "-1"
+      },
+      {
+        "text": "Binaire signé sur 8 bits, en complément à 2 : quelle est la valeur décimale de 11000000 ?",
+        "type": "saisie",
+        "answer": "-64"
+      },
+      {
+        "text": "Écris 26 en binaire, sans espace et sans le préfixe 0b.",
+        "type": "saisie",
+        "answer": "11010"
+      },
+      {
+        "text": "Écris en binaire, sur 8 bits, le résultat de l'addition 0110 + 0101.",
+        "type": "saisie",
+        "answer": "00001011",
+        "accept": [
+          "1011",
+          "00001011"
+        ]
+      },
+      {
+        "text": "Quelle est l'écriture hexadécimale de l'octet 10111100 ?",
+        "type": "saisie",
+        "answer": "BC",
+        "accept": [
+          "BC",
+          "bc"
+        ]
+      },
+      {
+        "text": "Combien de valeurs différentes peut-on coder avec 8 bits non signés ?",
+        "type": "saisie",
+        "answer": "256"
+      }
+    ]
   }
 }

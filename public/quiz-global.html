@@ -69,11 +69,16 @@ async function init() {
             const res = await fetch('/api/list-quizzes');
             const list = await res.json();
             const container = document.getElementById('available-quizzes');
+            container.replaceChildren();
             if(list.length === 0) {
-                container.innerHTML = "<p>Aucune évaluation n’est proposée pour le moment.<br><span style='color:#94a3b8;font-size:0.9rem;'>Le professeur active un quiz depuis Gestion Professeur.</span></p>";
+                container.textContent = "Aucune évaluation n’est proposée pour le moment. Le professeur active un quiz depuis Gestion Professeur.";
             }
             list.forEach(q => {
-                container.innerHTML += `<button class="btn-ans" onclick="window.location.search='?id=${encodeURIComponent(q.id)}'">${q.title} (${q.count} questions)</button>`;
+                const button = document.createElement("button");
+                button.className = "btn-ans";
+                button.textContent = `${q.title} (${q.count} questions)`;
+                button.onclick = () => { window.location.search = "?id=" + encodeURIComponent(q.id); };
+                container.append(button);
             });
         } catch(e) { console.error(e); }
     } else {
@@ -120,7 +125,7 @@ function showQuestion() {
     heading.textContent = `${currentIdx + 1}. ${q.text}`;
     const content = document.getElementById('q-content');
     content.replaceChildren(heading);
-    if (q.image) {
+    if (typeof q.image === "string" && /^\/quiz-assets\/img_\d+\.(?:png|jpe?g|gif|webp)$/.test(q.image)) {
         const img = document.createElement('img');
         img.src = q.image;
         img.alt = "Illustration de la question";
@@ -131,8 +136,51 @@ function showQuestion() {
     document.getElementById('p-bar').style.width = ((currentIdx / questions.length) * 100) + "%";
     
     const zone = document.getElementById('answers-zone');
-    zone.innerHTML = "";
-    
+    zone.replaceChildren();
+
+    if (q.type === "saisie") {
+        const input = document.createElement("input");
+        input.autocomplete = "off";
+        input.placeholder = "Écris le résultat";
+        input.style.cssText = "width:100%; padding:12px; border-radius:8px; border:1px solid #475569; background:#0f172a; color:white; font-size:1.1rem; box-sizing:border-box;";
+        const button = document.createElement("button");
+        button.className = "btn-ans";
+        button.textContent = "Valider";
+        const validate = () => next(input.value);
+        button.onclick = validate;
+        input.addEventListener("keydown", (event) => { if (event.key === "Enter") validate(); });
+        zone.append(input, button);
+        input.focus();
+        return;
+    }
+
+    if (q.multiple) {
+        const hint = document.createElement("p");
+        hint.textContent = "Plusieurs réponses peuvent être correctes. Coche toutes celles qui conviennent.";
+        hint.style.color = "#94a3b8";
+        zone.append(hint);
+        q.answers.forEach((ans, i) => {
+            const label = document.createElement("label");
+            label.className = "btn-ans";
+            label.style.display = "flex";
+            label.style.alignItems = "center";
+            label.style.gap = "10px";
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.value = String(i);
+            const span = document.createElement("span");
+            span.textContent = ans;
+            label.append(box, span);
+            zone.append(label);
+        });
+        const button = document.createElement("button");
+        button.className = "btn-ans";
+        button.textContent = "Valider";
+        button.onclick = () => next([...zone.querySelectorAll("input:checked")].map((el) => Number(el.value)));
+        zone.append(button);
+        return;
+    }
+
     q.answers.forEach((ans, i) => {
         const b = document.createElement('button');
         b.className = "btn-ans";

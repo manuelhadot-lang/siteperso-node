@@ -154,6 +154,9 @@ function mountArduinoRoutes(app) {
     });
 
     app.post("/api/arduino/compile", async (req, res) => {
+        if (!allowLibraryAction(req, "compile", 12, 10 * 60 * 1000)) {
+            return res.status(429).json({ ok: false, errors: ["Trop de compilations. Réessayez plus tard."] });
+        }
         const sketch = req.body?.sketch;
         const sketchName = req.body?.sketchName || req.body?.label || "sketch";
         const fqbn = req.body?.fqbn || DEFAULT_FQBN;
