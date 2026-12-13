@@ -6,9 +6,12 @@
     <link rel="stylesheet" href="style.css">
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
     <style>
-        body { background:#0f172a; color:white; font-family:sans-serif; display:flex; justify-content:center; align-items:center; min-height:100vh; margin:0; }
-        .quiz-card { background:#1e293b; padding:30px; border-radius:15px; border:2px solid #00d1ff; width:90%; max-width:600px; box-shadow: 0 0 20px rgba(0,209,255,0.1); }
-        .btn-ans { display:block; width:100%; padding:15px; margin:10px 0; background:#334155; color:white; border:1px solid #475569; border-radius:8px; cursor:pointer; text-align:left; transition:0.2s; }
+        body { background:#0f172a; color:white; font-family:sans-serif; display:flex; justify-content:center; align-items:flex-start; min-height:100vh; margin:0; padding:24px 12px; box-sizing:border-box; }
+        .quiz-card { background:#1e293b; padding:30px; border-radius:15px; border:2px solid #00d1ff; width:min(600px, 100%); max-width:100%; box-sizing:border-box; overflow-wrap:anywhere; box-shadow: 0 0 20px rgba(0,209,255,0.1); }
+        #q-content, #answers-zone { max-width:100%; }
+        .btn-ans { display:block; width:100%; max-width:100%; box-sizing:border-box; height:auto; white-space:normal; overflow-wrap:anywhere; padding:15px; margin:10px 0; background:#334155; color:white; border:1px solid #475569; border-radius:8px; cursor:pointer; text-align:left; transition:0.2s; }
+        .btn-ans span { flex:1; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+        .btn-ans input { flex:0 0 auto; }
         .btn-ans:hover { background:#475569; border-color:#00d1ff; }
         .progress { height:5px; background:#334155; margin-bottom:20px; border-radius:2px; }
         .progress-bar { height:100%; background:#00d1ff; width:0%; transition:0.3s; }
