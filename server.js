@@ -1435,6 +1435,10 @@ app.get("/fiches/:nomFichier", (req, res) => {
 });
 
 // Images quiz persistantes (DATA_DIR) — avant le static public pour primer.
+app.get("/quiz-global.html", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.sendFile(path.join(__dirname, "public", "quiz-global.html"));
+});
 app.use("/quiz-assets", express.static(dirQuizAssets));
 app.use(express.static('public'));
 app.get('/Simulateur/__ui', (req, res) => {
@@ -3883,7 +3887,7 @@ app.get('/api/get-quiz/:id', (req, res) => {
             return {
                 text: question?.text,
                 type: "choix",
-                multiple: Array.isArray(question?.correct),
+                multiple: Array.isArray(question?.correct) && question.correct.length > 1,
                 image,
                 answers: Array.isArray(question?.answers) ? question.answers.map(String) : [],
             };

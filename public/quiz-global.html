@@ -154,9 +154,10 @@ function showQuestion() {
         return;
     }
 
-    if (q.multiple) {
+    const several = (Array.isArray(q.correct) && q.correct.length > 1) || q.multiple === true;
+    if (several) {
         const hint = document.createElement("p");
-        hint.textContent = "Plusieurs réponses peuvent être correctes. Coche toutes celles qui conviennent.";
+        hint.textContent = "Plusieurs réponses peuvent être correctes. Coche toutes celles qui conviennent, puis valide.";
         hint.style.color = "#94a3b8";
         zone.append(hint);
         q.answers.forEach((ans, i) => {
