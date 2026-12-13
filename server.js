@@ -504,6 +504,54 @@ function seedDataDirFromRepo(relDir, repoFallbackRel) {
 
 ensureDirSync(DATA_DIR);
 
+function diskFreeBytes(dirPath) {
+    try {
+        const stats = fs.statfsSync(dirPath);
+        return Number(stats.bavail) * Number(stats.bsize);
+    } catch {
+        return null;
+    }
+}
+
+function formatMio(bytes) {
+    if (bytes == null || !Number.isFinite(bytes)) return "?";
+    return `${Math.round(bytes / (1024 * 1024))} Mo`;
+}
+
+/**
+ * Les dépôts vivent déjà dans DATA_DIR/upload-tp. Les dossiers backups/
+ * en gardaient jusqu’à six copies intégrales sur le même disque de 10 Go,
+ * jusqu’à ENOSPC et un plantage au démarrage.
+ */
+function reclaimRedundantBackups() {
+    if (!USE_PERSISTENT_DATA) return;
+    const root = path.join(DATA_DIR, "backups");
+    if (!fs.existsSync(root)) return;
+    const before = diskFreeBytes(DATA_DIR);
+    let removed = 0;
+    for (const name of fs.readdirSync(root)) {
+        const dir = path.join(root, name);
+        let st;
+        try { st = fs.statSync(dir); } catch { continue; }
+        if (!st.isDirectory()) continue;
+        for (const duplicate of ["upload-tp", "quiz-assets"]) {
+            const target = path.join(dir, duplicate);
+            if (!fs.existsSync(target)) continue;
+            fs.rmSync(target, { recursive: true, force: true });
+            removed += 1;
+            console.log(`[data] copie redondante supprimée : backups/${name}/${duplicate}`);
+        }
+    }
+    const after = diskFreeBytes(DATA_DIR);
+    if (removed) {
+        console.log(`[data] espace disque : ${formatMio(before)} libres → ${formatMio(after)} libres`);
+    } else {
+        console.log(`[data] espace disque libre : ${formatMio(after)}`);
+    }
+}
+
+reclaimRedundantBackups();
+
 const dirUploads = USE_PERSISTENT_DATA
     ? path.join(DATA_DIR, "upload-tp")
     : path.join(REPO_ROOT, "upload-tp");
@@ -514,18 +562,22 @@ const dirQuizAssets = USE_PERSISTENT_DATA
     : path.join(REPO_ROOT, "public", "quiz-assets");
 const dirSimulateur = path.join(REPO_ROOT, "Simulateur");
 
-seedDataDirFromRepo("upload-tp", "upload-tp");
-seedDataDirFromRepo("quiz-assets", path.join("public", "quiz-assets"));
-for (const name of [
-    "eleves.json",
-    "quizzes.json",
-    "planning_projets.json",
-    "planning_docs.json",
-    "chat_messages.json",
-    "visits.json",
-    "simulator-visits.json",
-]) {
-    seedDataFileFromRepo(name);
+try {
+    seedDataDirFromRepo("upload-tp", "upload-tp");
+    seedDataDirFromRepo("quiz-assets", path.join("public", "quiz-assets"));
+    for (const name of [
+        "eleves.json",
+        "quizzes.json",
+        "planning_projets.json",
+        "planning_docs.json",
+        "chat_messages.json",
+        "visits.json",
+        "simulator-visits.json",
+    ]) {
+        seedDataFileFromRepo(name);
+    }
+} catch (err) {
+    console.error("[data] copie initiale interrompue :", err?.code || "", err?.message || err);
 }
 console.log(
     `[data] DATA_DIR=${DATA_DIR}` +
@@ -865,7 +917,11 @@ function ensurePlanningProjetsDefaults(persist = true) {
 }
 
 let planningProjets = readJsonFileSafe(dataFile("planning_projets.json"), { ...DEFAULT_PLANNING_PROJETS });
-ensurePlanningProjetsDefaults(true);
+try {
+    ensurePlanningProjetsDefaults(true);
+} catch (err) {
+    console.error("[data] planning projets non enregistré :", err?.code || "", err?.message || err);
+}
 let planningDocs = readJsonFileSafe(dataFile("planning_docs.json"), {});
 
 /** Date AAAA-MM-JJ, ou chaîne vide. Un tableau vient d'un nom de fichier présent dans plusieurs dossiers. */
@@ -912,7 +968,11 @@ function sanitizePlanningDocs(persist = true) {
     if (changed && persist) writeJsonAtomic("planning_docs.json", planningDocs);
     return changed;
 }
-sanitizePlanningDocs(true);
+try {
+    sanitizePlanningDocs(true);
+} catch (err) {
+    console.error("[data] planning documents non enregistré :", err?.code || "", err?.message || err);
+}
 let quizzes = readJsonFileSafe(dataFile("quizzes.json"), {});
 let chatMessages = readJsonFileSafe(dataFile("chat_messages.json"), []);
 
@@ -942,8 +1002,12 @@ function mergeQuizzesFromRepo(persist = true) {
         added += 1;
     }
     if (added && persist) {
-        writeJsonAtomic("quizzes.json", quizzes);
-        console.log(`[data] ${added} quiz(s) ajouté(s) depuis le dépôt Git`);
+        try {
+            writeJsonAtomic("quizzes.json", quizzes);
+            console.log(`[data] ${added} quiz(s) ajouté(s) depuis le dépôt Git`);
+        } catch (err) {
+            console.error("[data] fusion des quiz non enregistrée :", err?.code || "", err?.message || err);
+        }
     }
     return added;
 }
@@ -1084,15 +1148,18 @@ function pruneDatedDiskBackups(backupsRoot, keep = 5) {
     }
 }
 
-/** Miroir des dépôts + JSON sur le disque persistant (survît aux déploiements). */
+/** Copie de secours des seuls JSON. Les dépôts sont déjà sur le disque persistant. */
 function backupPersistentData(reason) {
     if (!USE_PERSISTENT_DATA) return;
+    const free = diskFreeBytes(DATA_DIR);
+    if (free != null && free < 32 * 1024 * 1024) {
+        console.warn(`[data] sauvegarde JSON ignorée (${reason}) : seulement ${formatMio(free)} libres`);
+        return;
+    }
     try {
         const backupsRoot = path.join(DATA_DIR, "backups");
         const latest = path.join(backupsRoot, "latest");
         ensureDirSync(latest);
-        copyRecursiveSync(dirUploads, path.join(latest, "upload-tp"), true);
-        copyRecursiveSync(dirQuizAssets, path.join(latest, "quiz-assets"), true);
         for (const name of BACKUP_JSON_FILES) {
             const src = dataFile(name);
             if (fs.existsSync(src)) fs.copyFileSync(src, path.join(latest, name));
@@ -1100,26 +1167,22 @@ function backupPersistentData(reason) {
         const stamp = new Date().toISOString().slice(0, 10);
         const dated = path.join(backupsRoot, stamp);
         if (!fs.existsSync(dated)) {
-            copyRecursiveSync(latest, dated, true);
+            ensureDirSync(dated);
+            for (const name of BACKUP_JSON_FILES) {
+                const src = path.join(latest, name);
+                if (fs.existsSync(src)) fs.copyFileSync(src, path.join(dated, name));
+            }
         }
         pruneDatedDiskBackups(backupsRoot, 5);
-        console.log(`[data] sauvegarde disque (${reason}) → ${latest}`);
+        console.log(`[data] sauvegarde JSON (${reason}) → ${latest}`);
     } catch (err) {
         console.warn("[data] sauvegarde disque échouée:", err?.message || err);
     }
 }
 
-function backupUploadedTpFile(filePath) {
-    if (!USE_PERSISTENT_DATA || !filePath) return;
-    try {
-        const rel = path.relative(dirUploads, filePath);
-        if (!rel || rel.startsWith("..")) return;
-        const dest = path.join(DATA_DIR, "backups", "latest", "upload-tp", rel);
-        ensureDirSync(path.dirname(dest));
-        fs.copyFileSync(filePath, dest);
-    } catch (err) {
-        console.warn("[data] miroir dépôt:", err?.message || err);
-    }
+function backupUploadedTpFile() {
+    // Les dépôts sont déjà écrits dans DATA_DIR/upload-tp. Une seconde copie
+    // sur le même disque remplissait les 10 Go (ENOSPC au démarrage).
 }
 
 backupPersistentData("démarrage");
@@ -1128,7 +1191,14 @@ setInterval(() => backupPersistentData("périodique"), 6 * 60 * 60 * 1000).unref
 function writeJsonAtomic(fileName, value) {
     const target = dataFile(fileName);
     ensureDirSync(path.dirname(target));
-    fs.writeFileSync(target, JSON.stringify(value, null, 2));
+    const tmp = `${target}.${process.pid}.tmp`;
+    try {
+        fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+        fs.renameSync(tmp, target);
+    } catch (err) {
+        try { fs.rmSync(tmp, { force: true }); } catch { /* fichier temporaire déjà absent */ }
+        throw err;
+    }
 }
 
 function applyBackupJsonFile(fileName, parsed) {
