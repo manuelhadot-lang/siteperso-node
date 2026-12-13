@@ -579,6 +579,32 @@ try {
 } catch (err) {
     console.error("[data] copie initiale interrompue :", err?.code || "", err?.message || err);
 }
+
+/** Effacement unique des dépôts élèves sur le disque persistant. Les notes restent. */
+const STUDENT_UPLOAD_WIPE_ID = "2026-12-13";
+function wipeStudentUploadsOnce() {
+    if (!USE_PERSISTENT_DATA) return;
+    const markerPath = path.join(DATA_DIR, ".student-upload-wipe");
+    let done = "";
+    try { done = fs.readFileSync(markerPath, "utf8").trim(); } catch { done = ""; }
+    if (done === STUDENT_UPLOAD_WIPE_ID) return;
+    let removed = 0;
+    if (fs.existsSync(dirUploads)) {
+        for (const name of fs.readdirSync(dirUploads)) {
+            fs.rmSync(path.join(dirUploads, name), { recursive: true, force: true });
+            removed += 1;
+        }
+    }
+    ensureDirSync(dirUploads);
+    fs.writeFileSync(markerPath, STUDENT_UPLOAD_WIPE_ID);
+    console.log(`[data] dépôts élèves effacés : ${removed} élément(s) à la racine de upload-tp`);
+}
+try {
+    wipeStudentUploadsOnce();
+} catch (err) {
+    console.error("[data] effacement des dépôts interrompu :", err?.code || "", err?.message || err);
+}
+
 console.log(
     `[data] DATA_DIR=${DATA_DIR}` +
         (USE_PERSISTENT_DATA ? " (disque persistant)" : " (répertoire projet — local)")
