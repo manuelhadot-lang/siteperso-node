@@ -59,6 +59,7 @@ public/*.exr
 
 # Devoirs élèves + scripts de notation locaux (ne pas redeployer via Git)
 upload-tp/
+.quiz-test-code
 _grade_work/
 quizzes.json.bak
 

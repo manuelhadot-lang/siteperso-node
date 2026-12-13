@@ -103,7 +103,7 @@ async function startQuiz() {
     if (!code || !questions.length || studentInfo) return;
 
     try {
-        const res = await fetch('/api/check-student/' + encodeURIComponent(code));
+        const res = await fetch('/api/check-student/' + encodeURIComponent(code) + '?usage=quiz');
         const data = await res.json();
         
         if (data.exists && !studentInfo) {
@@ -222,7 +222,9 @@ async function finish() {
         const data = await res.json();
         if (res.ok && data.success) {
             document.getElementById('final-score').innerText = data.note + "/20";
-            document.getElementById('save-status').innerText = "✅ Note enregistrée pour " + studentInfo.prenom;
+            document.getElementById('save-status').innerText = data.essai
+                ? "Note d'essai : elle n'est pas enregistrée dans la classe."
+                : "✅ Note enregistrée pour " + studentInfo.prenom;
             return;
         }
         else document.getElementById('save-status').innerText = "⚠️ Erreur d'enregistrement.";

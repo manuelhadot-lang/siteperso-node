@@ -710,6 +710,36 @@ function normalizeStudentCode(code) {
         .replace(/\s+/g, "");
 }
 
+let quizTestCode = "";
+
+/** Code d'essai des quiz : variable d'environnement, sinon fichier hors dépôt Git. */
+function loadQuizTestCode() {
+    const fromEnv = normalizeStudentCode(process.env.QUIZ_TEST_CODE);
+    if (fromEnv.length >= 6) return fromEnv;
+    const file = path.join(DATA_DIR, ".quiz-test-code");
+    try {
+        const existing = normalizeStudentCode(fs.readFileSync(file, "utf8"));
+        if (existing.length >= 6) return existing;
+    } catch { /* pas encore créé */ }
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const bytes = crypto.randomBytes(8);
+    let code = "PROF";
+    for (let i = 0; i < 6; i += 1) code += alphabet[bytes[i] % alphabet.length];
+    try {
+        fs.writeFileSync(file, code, { mode: 0o600 });
+    } catch (err) {
+        console.error("[data] code d'essai quiz non enregistré :", err?.message || err);
+    }
+    return code;
+}
+
+function isQuizTestCode(code) {
+    const got = normalizeStudentCode(code);
+    return quizTestCode.length >= 6 && got === quizTestCode;
+}
+
+quizTestCode = loadQuizTestCode();
+
 /**
  * Recherche un élève par son code d’accès (insensible à la casse / espaces).
  * @param {unknown} code
@@ -878,6 +908,9 @@ function placeTpCopyForEleve(sourcePath, dir, eleve, ext) {
 app.get('/api/check-student/:code', (req, res) => {
     if (!consumeRateLimit(req, "student-code", 90, 60 * 1000)) {
         return res.status(429).json({ exists: false });
+    }
+    if (String(req.query.usage || "") === "quiz" && isQuizTestCode(req.params.code)) {
+        return res.json({ exists: true, nom: "Essai", prenom: "Professeur", essai: true });
     }
     const eleveTrouve = findEleveByCode(req.params.code);
     if (eleveTrouve) {
@@ -3026,6 +3059,10 @@ app.get('/espace-correction', authentificationProf, (req, res) => {
     <head><meta charset="UTF-8"><title>Admin STI2D</title></head>
     <body style="background:#121212; color:white; font-family:sans-serif; padding:20px;">
         <h1 style="margin-bottom:20px; border-bottom:2px solid #00d1ff; padding-bottom:10px;">👩‍🏫 Gestion Professeur</h1>
+        <div style="background:#1e293b; padding:14px 16px; border-radius:10px; border:1px solid #334155; margin-bottom:20px;">
+            <div style="color:#94a3b8; font-size:0.9rem;">Code personnel pour tester un quiz. La note s'affiche, elle n'est pas enregistrée dans une classe, et ce code ne dépose pas de TP.</div>
+            <div style="margin-top:8px; font-family:ui-monospace,monospace; font-size:1.6rem; letter-spacing:0.12em; color:#00d1ff;">${escapeHtml(quizTestCode)}</div>
+        </div>
 
         <div style="background:#1e293b; padding:14px 16px; border-radius:10px; border:1px solid #334155; margin-bottom:20px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;">
             <div style="color:#e2e8f0; font-size:0.95rem;">
@@ -4261,7 +4298,8 @@ app.post('/api/save-note', (req, res) => {
         return res.status(429).json({ error: "Trop de tentatives." });
     }
     const { codeEleve, quizId, choices } = req.body || {};
-    const identity = typeof codeEleve === "string" && findEleveByCode(codeEleve);
+    const essai = typeof codeEleve === "string" && isQuizTestCode(codeEleve);
+    const identity = essai || (typeof codeEleve === "string" && findEleveByCode(codeEleve));
     if (!identity) return res.status(403).json({ error: "Code élève invalide." });
     const quiz = typeof quizId === "string" && Object.hasOwn(quizzes, quizId) && quizzes[quizId];
     if (!quiz || quiz.published !== true) {
@@ -4277,9 +4315,10 @@ app.post('/api/save-note', (req, res) => {
         if (!gradeQuizAnswer(question, choices[i])) continue;
         score++;
     }
+    const note = Math.round(score * 20 / questions.length);
+    if (essai) return res.json({ success: true, note, essai: true });
     const eleve = baseEleves[identity.classe].find(e => e.code === identity.code);
     const previous = eleve.notes;
-    const note = Math.round(score * 20 / questions.length);
     eleve.notes = { ...previous, [title]: note };
     try {
         writeJsonAtomic("eleves.json", baseEleves);
