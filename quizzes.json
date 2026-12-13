@@ -1665,7 +1665,7 @@
   },
   "quiz_reseaux_cpp_binaire": {
     "id": "quiz_reseaux_cpp_binaire",
-    "title": "Réseaux, C++ et binaire sur 8 bits",
+    "title": "Réseaux, C++ et opérations binaires",
     "published": true,
     "questions": [
       {
@@ -1761,7 +1761,7 @@
           "le port classique d'un serveur web",
           "le réglage du moniteur série",
           "l'adresse MAC",
-          "le nombre de bits d'un octet",
+          "le nom visible du réseau Wi-Fi",
           "la fréquence 2,4 GHz"
         ],
         "correct": [
@@ -1966,33 +1966,33 @@
         ]
       },
       {
-        "text": "Quels énoncés sur les fonctions sont vrais ?",
+        "text": "Avec if, else if et else :",
         "answers": [
-          "return renvoie le résultat lorsque le type de retour n'est pas void",
-          "une fonction void ne renvoie pas de valeur",
-          "les paramètres sont les valeurs reçues lors de l'appel",
-          "une fonction void doit obligatoirement renvoyer un int",
-          "addition(3, 5) envoie les valeurs 3 et 5"
+          "seul le premier cas vrai est exécuté",
+          "else traite les cas qui n'ont pas déjà été choisis",
+          "on met les accolades même pour une seule instruction",
+          "tous les cas vrais sont exécutés l'un après l'autre",
+          "else if s'exécute toujours après else"
         ],
         "correct": [
           0,
           1,
-          2,
-          4
+          2
         ]
       },
       {
-        "text": "La fonction bool estNuit(int seuil) fait return lux < seuil. Elle :",
+        "text": "Quelles affirmations sur les calculs en C++ sont exactes ?",
         "answers": [
-          "renvoie vrai lorsque la mesure est inférieure au seuil",
-          "est de type bool",
-          "renvoie le numéro de la broche",
-          "allume directement la LED",
-          "renvoie toujours faux"
+          "i++ est l'écriture courte de i = i + 1",
+          "5 / 2.0 vaut 2.5",
+          "x = x + 1 augmente x de 1",
+          "1 / 2 vaut 0,5 lorsque 1 et 2 sont des entiers",
+          "#define possède un type et un point-virgule"
         ],
         "correct": [
           0,
-          1
+          1,
+          2
         ]
       },
       {
@@ -2012,51 +2012,46 @@
         ]
       },
       {
-        "text": "Quelles affirmations sur le binaire sont exactes ?",
+        "text": "Addition non signée sur 8 bits : que vaut 10101010 + 01010101 ?",
         "answers": [
-          "Il n'utilise que les symboles 0 et 1",
-          "Un groupe de 8 bits forme un octet",
-          "Sur 8 bits non signés, les valeurs vont de 0 à 255",
-          "Le bit de poids fort est le bit de droite",
-          "2 puissance 10 vaut 1000"
-        ],
-        "correct": [
-          0,
-          1,
-          2
-        ]
-      },
-      {
-        "text": "Sur un octet, quel est le poids du bit le plus à gauche, le bit 7 ?",
-        "answers": [
-          "128",
-          "64",
-          "256",
-          "1",
-          "8"
+          "11111111",
+          "11111110",
+          "00000000",
+          "10000000",
+          "01111111"
         ],
         "correct": [
           0
         ]
       },
       {
-        "text": "Quelles correspondances hexadécimales sont justes ?",
+        "text": "Soustraction non signée sur 8 bits : que vaut 00001000 - 00000011 ?",
         "answers": [
-          "Un chiffre hexadécimal représente 4 bits",
-          "A vaut 10 et F vaut 15",
-          "C vaut 12",
-          "F vaut 16",
-          "1010 en binaire s'écrit A en hexadécimal"
+          "00000101",
+          "00001011",
+          "11111101",
+          "00000100",
+          "00000011"
         ],
         "correct": [
-          0,
-          1,
-          2,
-          4
+          0
         ]
       },
       {
-        "text": "En addition binaire :",
+        "text": "Addition signée sur 8 bits, en complément à 2 : que vaut 11111000 + 00000100 ?",
+        "answers": [
+          "-4",
+          "4",
+          "-12",
+          "12",
+          "-8"
+        ],
+        "correct": [
+          0
+        ]
+      },
+      {
+        "text": "Addition non signée. Quelles règles sont exactes ?",
         "answers": [
           "1 + 1 donne une somme 0 et une retenue 1",
           "0110 + 0101 donne 1011",
@@ -2070,94 +2065,86 @@
         ]
       },
       {
-        "text": "Quelles équivalences d'unités sont correctes ?",
+        "text": "Soustraction signée sur 8 bits, en complément à 2 : que vaut 00000111 - 00001010 ?",
         "answers": [
-          "1 Kio = 1024 octets",
-          "1 Mio = 2 puissance 20 octets",
-          "1 octet = 8 bits",
-          "1 Kio = 1000 bits",
-          "2 puissance 10 = 1000"
+          "-3",
+          "3",
+          "-17",
+          "13",
+          "253"
         ],
         "correct": [
-          0,
-          1,
-          2
+          0
         ]
       },
       {
-        "text": "Sur 8 bits signés, en complément à 2 :",
+        "text": "Addition non signée sur 8 bits : que vaut 11111111 + 00000001, en ne gardant que 8 bits ?",
         "answers": [
-          "le bit de gauche est le bit de signe",
-          "si ce bit vaut 1, le nombre est négatif",
-          "les valeurs vont de -128 à 127",
-          "11111111 représente 255",
-          "01111111 représente 127"
+          "00000000",
+          "100000000",
+          "11111111",
+          "00000001",
+          "11111110"
         ],
         "correct": [
-          0,
-          1,
-          2,
-          4
+          0
         ]
       },
       {
-        "text": "Binaire non signé sur 8 bits : quelle est la valeur décimale de 10110100 ?",
+        "text": "Addition non signée sur 8 bits : quelle est la valeur décimale de 01100101 + 00011011 ?",
         "type": "saisie",
-        "answer": "180"
+        "answer": "128"
       },
       {
-        "text": "Binaire non signé sur 8 bits : quelle est la valeur décimale de 11110000 ?",
+        "text": "Soustraction non signée sur 8 bits : quelle est la valeur décimale de 10010000 - 00010000 ?",
         "type": "saisie",
-        "answer": "240"
+        "answer": "128"
       },
       {
-        "text": "Binaire signé sur 8 bits, en complément à 2 : quelle est la valeur décimale de 11110000 ?",
+        "text": "Addition signée sur 8 bits, en complément à 2 : quelle est la valeur décimale de 00001100 + 00000101 ?",
         "type": "saisie",
-        "answer": "-16"
+        "answer": "17"
       },
       {
-        "text": "Binaire signé sur 8 bits, en complément à 2 : quelle est la valeur décimale de 10000000 ?",
+        "text": "Addition signée sur 8 bits, en complément à 2 : quelle est la valeur décimale de 01111111 + 00000001 ?",
         "type": "saisie",
         "answer": "-128"
       },
       {
-        "text": "Binaire signé sur 8 bits, en complément à 2 : quelle est la valeur décimale de 11111111 ?",
+        "text": "Soustraction signée sur 8 bits, en complément à 2 : quelle est la valeur décimale de 11110000 - 00010000 ?",
         "type": "saisie",
-        "answer": "-1"
+        "answer": "-32"
       },
       {
-        "text": "Binaire signé sur 8 bits, en complément à 2 : quelle est la valeur décimale de 11000000 ?",
+        "text": "Soustraction non signée sur 8 bits : quelle est la valeur décimale de 00000010 - 00000101 ? Le résultat tient sur 8 bits.",
         "type": "saisie",
-        "answer": "-64"
+        "answer": "253"
       },
       {
-        "text": "Écris 26 en binaire, sans espace et sans le préfixe 0b.",
+        "text": "Addition non signée sur 8 bits : écris le résultat binaire de 11110000 + 00001111.",
         "type": "saisie",
-        "answer": "11010"
+        "answer": "11111111"
       },
       {
-        "text": "Écris en binaire, sur 8 bits, le résultat de l'addition 0110 + 0101.",
+        "text": "Addition non signée sur 8 bits : écris le résultat binaire de 00000110 + 00000101.",
         "type": "saisie",
         "answer": "00001011",
         "accept": [
-          "1011",
-          "00001011"
+          "00001011",
+          "1011"
         ]
       },
       {
-        "text": "Quelle est l'écriture hexadécimale de l'octet 10111100 ?",
+        "text": "Soustraction non signée sur 8 bits : écris le résultat binaire de 10000000 - 00000001.",
         "type": "saisie",
-        "answer": "BC",
-        "accept": [
-          "BC",
-          "bc"
-        ]
+        "answer": "01111111"
       },
       {
-        "text": "Combien de valeurs différentes peut-on coder avec 8 bits non signés ?",
+        "text": "Addition signée sur 8 bits, en complément à 2 : quelle est la valeur décimale de 10000000 + 11111111 ?",
         "type": "saisie",
-        "answer": "256"
+        "answer": "127"
       }
-    ]
+    ],
+    "revision": 2
   }
 }

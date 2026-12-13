@@ -1052,7 +1052,20 @@ function mergeQuizzesFromRepo(persist = true) {
     let added = 0;
     for (const [id, quiz] of Object.entries(repoQuizzes)) {
         if (!id || !quiz || typeof quiz !== "object") continue;
-        if (quizzes[id]) continue;
+        const repoRevision = Number(quiz.revision) || 0;
+        const current = quizzes[id];
+        if (current) {
+            const currentRevision = Number(current.revision) || 0;
+            if (repoRevision <= currentRevision) continue;
+            quizzes[id] = {
+                ...quiz,
+                id: quiz.id || id,
+                published: current.published === true,
+                revision: repoRevision,
+            };
+            added += 1;
+            continue;
+        }
         quizzes[id] = {
             ...quiz,
             id: quiz.id || id,
@@ -1063,7 +1076,7 @@ function mergeQuizzesFromRepo(persist = true) {
     if (added && persist) {
         try {
             writeJsonAtomic("quizzes.json", quizzes);
-            console.log(`[data] ${added} quiz(s) ajouté(s) depuis le dépôt Git`);
+            console.log(`[data] ${added} quiz(s) synchronisé(s) depuis le dépôt Git`);
         } catch (err) {
             console.error("[data] fusion des quiz non enregistrée :", err?.code || "", err?.message || err);
         }
