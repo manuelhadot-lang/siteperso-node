@@ -28,6 +28,7 @@ export let simulationResults = { voltmeters: {}, ammeters: {}, ohmmeters: {}, le
 
 export let menuDrag = {
     draggedComponentType: null,
+    draggedComponentModel: null,
     x: 0,
     y: 0
 };

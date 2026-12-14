@@ -240,6 +240,7 @@ function repairComponentsAfterLoad(components) {
 function resetUiAfterCircuitLoad() {
     flags.isDraggingFromMenu = false;
     menuDrag.draggedComponentType = null;
+    menuDrag.draggedComponentModel = null;
     flags.isPanning = false;
     interaction.activeWire = null;
     document.querySelectorAll('.navbar > .menu-item.open').forEach((m) => m.classList.remove('open'));
@@ -998,11 +999,14 @@ canvas.addEventListener('dblclick', async (e) => {
             if (v) { if (!live) saveState(); target.value = v.trim(); draw(); if (live) requestLiveSimulation(); }
         }
         else if (target.type === 'opamp') {
+            let model = await showValuePrompt('Modèle (uA741, NE5532, OPA2134) :', target.value || 'uA741');
+            if (model === null) return;
             let vp = await showValuePrompt('Alimentation + (V) :', String(target.vp ?? 15));
             if (vp === null) return;
             let vn = await showValuePrompt('Alimentation − (V) :', String(target.vn ?? -15));
             if (vn === null) return;
             if (!live) saveState();
+            target.value = model.trim() || 'uA741';
             target.vp = parseFloat(vp) || 15;
             target.vn = parseFloat(vn) || -15;
             draw();
@@ -1092,6 +1096,7 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 function finishMenuDrag() {
     flags.isDraggingFromMenu = false;
     menuDrag.draggedComponentType = null;
+    menuDrag.draggedComponentModel = null;
     draw();
 }
 
@@ -1260,6 +1265,9 @@ function onMenuDrop(e) {
         highVoltage: 5,
     };
     applyNewComponentDefaults(nc, type);
+    if (type === 'opamp' && menuDrag.draggedComponentModel) {
+        nc.value = menuDrag.draggedComponentModel;
+    }
     circuit.components.push(nc);
     interaction.selectedComponents = [nc];
     interaction.selectedAutoJunctions = [];
@@ -1320,6 +1328,7 @@ function initApp() {
         item.addEventListener('dragstart', (e) => {
             if (flags.isSimulating) { alert("Arrêtez la simulation pour ajouter."); e.preventDefault(); return; }
             menuDrag.draggedComponentType = e.currentTarget.getAttribute('data-component');
+            menuDrag.draggedComponentModel = e.currentTarget.getAttribute('data-model') || '';
             flags.isDraggingFromMenu = true;
             if (e.dataTransfer) {
                 e.dataTransfer.effectAllowed = 'copy';

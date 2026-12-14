@@ -2996,6 +2996,7 @@ export function draw(opts = {}) {
             state: 0,
             flipX: false,
         };
+        if (preview.type === 'opamp' && menuDrag.draggedComponentModel) preview.value = menuDrag.draggedComponentModel;
         if (preview.type === 'grove_lcd16x2') preview.i2cAddress = 0x3e;
         if (preview.type === 'joyit_tft18') preview.flipX = false;
         drawComponentBody(preview);

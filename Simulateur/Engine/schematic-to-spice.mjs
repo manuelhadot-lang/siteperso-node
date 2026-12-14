@@ -27,6 +27,7 @@ import {
 } from "./l293d.mjs";
 import { appendNmosNetlist } from "./nmos.mjs";
 import { ldrResistanceOhm, isLdrType } from "./ldr.mjs";
+import { matchOpampSpiceModel, opampSubcktDeck, opampSubcktName } from "./opamp-spice-models.mjs";
 
 import {
     logicVhi,
@@ -1746,6 +1747,7 @@ export function buildNetlistFromGraphicalState(state, opts = {}) {
     const declaredDiodeModels = new Set();
     const declaredBjtModels = new Set();
     const declaredMosfetModels = new Set();
+    const declaredOpampSubckts = new Set();
 
     let oscillatorCapKickDone = false;
     let oscillatorTankNode = null;
@@ -1944,7 +1946,19 @@ export function buildNetlistFromGraphicalState(state, opts = {}) {
                 bOut = nodeFor(`${c.id}#__obuf`);
                 lines.push(`${spiceBranchName("R", c.id)}_iso ${nOut} ${bOut} 1`);
             }
-            lines.push(formatOpampBsourceLine(c, bOut, nPlus, nMinus, { comparatorMode }));
+            const detailed = !comparatorMode && matchOpampSpiceModel(c.value);
+            if (detailed) {
+                const vp = parseOpampVp(c);
+                const vn = parseOpampVn(c);
+                const subName = opampSubcktName(detailed, vp, vn);
+                if (!declaredOpampSubckts.has(subName)) {
+                    declaredOpampSubckts.add(subName);
+                    lines.push(opampSubcktDeck(detailed, vp, vn));
+                }
+                lines.push(`${spiceBranchName("X", c.id)} ${nPlus} ${nMinus} ${bOut} ${subName}`);
+            } else {
+                lines.push(formatOpampBsourceLine(c, bOut, nPlus, nMinus, { comparatorMode }));
+            }
         } else if (isLm386ComponentType(c.type)) {
             appendLm386Netlist(c, {
                 nodeFor,
